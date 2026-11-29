@@ -1,0 +1,9 @@
+{
+  "eventId": "e5f6a7b8-c9d0-4e1f-9a2b-3c4d5e6f7a81",
+  "occurredAt": "2026-11-23T14:06:03.250Z",
+  "videoId": "b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60",
+  "userId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "userEmail": "ana.souza@example.com",
+  "originalFilename": "aula-01.mp4",
+  "reason": "Arquivo de vídeo corrompido: não foi possível extrair os quadros."
+}
