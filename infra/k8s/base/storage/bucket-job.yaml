@@ -1,0 +1,60 @@
+# Cria o bucket fiapx-videos de forma idempotente, com a própria imagem do
+# SeaweedFS (que traz o curl com assinatura SigV4). Repete até o servidor aceitar.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: storage-bucket
+  labels:
+    app.kubernetes.io/name: storage-bucket
+    app.kubernetes.io/part-of: fiapx
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: storage-bucket
+        app.kubernetes.io/part-of: fiapx
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-bucket
+          image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              BUCKET=fiapx-videos
+              URL="http://storage:8333/$BUCKET"
+              i=0
+              while [ "$i" -lt 60 ]; do
+                code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
+                  --aws-sigv4 "aws:amz:us-east-1:s3" \
+                  --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" "$URL" || true)
+                # 200: criado; 409: já existe (idempotente).
+                if [ "$code" = "200" ] || [ "$code" = "409" ]; then
+                  echo "Bucket $BUCKET pronto (HTTP $code)."
+                  exit 0
+                fi
+                echo "Aguardando o armazenamento (HTTP $code)..."
+                i=$((i + 1))
+                sleep 3
+              done
+              echo "Não foi possível criar o bucket $BUCKET." >&2
+              exit 1
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: storage-credentials
+                  key: STORAGE_ACCESS_KEY
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: storage-credentials
+                  key: STORAGE_SECRET_KEY
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
