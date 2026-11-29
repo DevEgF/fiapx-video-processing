@@ -1,0 +1,37 @@
+{
+  "vhosts": [{ "name": "/" }],
+  "exchanges": [
+    { "name": "fiapx.video", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "fiapx.video.dlx", "vhost": "/", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    {
+      "name": "video.process", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": 2,
+        "x-dead-letter-exchange": "fiapx.video.dlx",
+        "x-dead-letter-routing-key": "video.process.dlq"
+      }
+    },
+    { "name": "video.process.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "video.status", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    {
+      "name": "video.notification", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": 2,
+        "x-dead-letter-exchange": "fiapx.video.dlx",
+        "x-dead-letter-routing-key": "video.notification.dlq"
+      }
+    },
+    { "name": "video.notification.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
+  ],
+  "bindings": [
+    { "source": "fiapx.video", "vhost": "/", "destination": "video.process", "destination_type": "queue", "routing_key": "video.uploaded", "arguments": {} },
+    { "source": "fiapx.video", "vhost": "/", "destination": "video.status", "destination_type": "queue", "routing_key": "video.processing.*", "arguments": {} },
+    { "source": "fiapx.video", "vhost": "/", "destination": "video.notification", "destination_type": "queue", "routing_key": "video.processing.failed", "arguments": {} },
+    { "source": "fiapx.video.dlx", "vhost": "/", "destination": "video.process.dlq", "destination_type": "queue", "routing_key": "video.process.dlq", "arguments": {} },
+    { "source": "fiapx.video.dlx", "vhost": "/", "destination": "video.notification.dlq", "destination_type": "queue", "routing_key": "video.notification.dlq", "arguments": {} }
+  ]
+}

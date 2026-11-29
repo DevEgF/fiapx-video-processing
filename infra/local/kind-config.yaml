@@ -1,0 +1,35 @@
+# Cluster kind local da Fase 5: um nó, portas publicadas só em 127.0.0.1.
+# As portas precisam estar todas aqui desde a criação: não dá para acrescentar
+# depois sem recriar o cluster.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: fiapx
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    extraPortMappings:
+      # Borda (tela e API pública)
+      - containerPort: 30090
+        hostPort: 30090
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      # Painel de management do RabbitMQ
+      - containerPort: 30091
+        hostPort: 30091
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      # Mailpit (interface e API)
+      - containerPort: 30092
+        hostPort: 30092
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      # Grafana
+      - containerPort: 30093
+        hostPort: 30093
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      # Prometheus
+      - containerPort: 30094
+        hostPort: 30094
+        listenAddress: "127.0.0.1"
+        protocol: TCP

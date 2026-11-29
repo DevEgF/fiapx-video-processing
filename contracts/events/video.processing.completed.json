@@ -1,0 +1,12 @@
+{
+  "eventId": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70",
+  "occurredAt": "2026-11-23T14:05:41.937Z",
+  "videoId": "b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60",
+  "userId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "userEmail": "ana.souza@example.com",
+  "originalFilename": "aula-01.mp4",
+  "zipKey": "outputs/b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60/frames.zip",
+  "frameCount": 128,
+  "zipSizeBytes": 18452310,
+  "durationMs": 27835
+}
