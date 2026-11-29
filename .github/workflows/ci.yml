@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    # develop também, para o Sonar analisar a branch e os badges do README terem dados.
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # Nome usado como check obrigatório na proteção da main.
+    name: ci / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # PR de fork não recebe secrets: a análise do Sonar é pulada quando o token está vazio.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Histórico completo para o blame/novo código do Sonar.
+          fetch-depth: 0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      # Os testes de processamento chamam o ffmpeg do runner.
+      - name: Instalar ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Testes e gate de cobertura (80% de linhas)
+        run: ./gradlew --no-daemon check
+      # O plano gratuito do SonarQube Cloud analisa só a branch principal e os pull requests:
+      # no push na develop rodam os testes, o gate de cobertura e a imagem, sem o Sonar.
+      - name: Análise do Sonar com quality gate
+        if: env.SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+        run: ./gradlew --no-daemon sonar -Dsonar.qualitygate.wait=true
+      - name: Resumo da cobertura
+        if: always()
+        run: |
+          {
+            echo "### Cobertura de linhas (mínimo exigido: 80% por serviço)"
+            echo
+            for service in auth-service video-service processing-worker notification-service; do
+              report="services/${service}/build/reports/jacoco/test/jacocoTestReport.xml"
+              if [ ! -f "$report" ]; then
+                echo "- ${service}: relatório JaCoCo não gerado."
+                continue
+              fi
+              python3 - "$service" "$report" <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[2]).getroot()
+          line = next((c for c in root.findall("counter") if c.get("type") == "LINE"), None)
+          if line is None:
+              print(f"- {sys.argv[1]}: sem linhas medidas.")
+          else:
+              missed, covered = int(line.get("missed")), int(line.get("covered"))
+              total = missed + covered
+              ratio = 100.0 * covered / total if total else 0.0
+              print(f"- {sys.argv[1]}: **{ratio:.2f}%** ({covered}/{total} linhas)")
+          EOF
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: reports-${{ github.run_id }}
+          path: |
+            services/*/build/reports
+            services/*/build/test-results
+          retention-days: 14
+          if-no-files-found: warn
+
+  image:
+    name: imagem / ${{ matrix.service }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth-service, video-service, processing-worker, notification-service]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build da imagem (sem push)
+        run: docker build -f "services/${{ matrix.service }}/Dockerfile" -t "fiapx-${{ matrix.service }}:${GITHUB_SHA}" .
+
+  images:
+    # Nome usado como check obrigatório na proteção da main: resume a matriz de imagens.
+    name: ci / images
+    needs: image
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Falha se alguma imagem falhou
+        env:
+          RESULTADO: ${{ needs.image.result }}
+        run: |
+          echo "Resultado das imagens: ${RESULTADO}"
+          [ "${RESULTADO}" = "success" ]
