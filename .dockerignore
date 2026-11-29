@@ -1,0 +1,23 @@
+# Só o necessário para o Gradle: wrapper, scripts de build e services/.
+.git
+.github
+.gradle
+.kotlin
+.idea
+.vscode
+.superpowers
+build
+**/build
+out
+infra
+scripts
+e2e
+docs
+postman
+.deploy-overlay.*
+*.md
+**/.env
+**/.env.local
+**/.env.*.local
+**/Dockerfile
+.dockerignore
