@@ -1,11 +1,6 @@
-# Só o necessário para o Gradle: wrapper, scripts de build e services/.
-.git
-.github
-.gradle
-.kotlin
-.idea
-.vscode
-.superpowers
+# Só o necessário para o Gradle: wrapper, buildSrc, scripts de build e services/.
+# Entradas ocultas da raiz (.git, .gradle, .github, .env, pastas de IDE e de ferramentas) ficam de fora.
+/.*
 build
 **/build
 out
@@ -14,10 +9,8 @@ scripts
 e2e
 docs
 postman
-.deploy-overlay.*
 *.md
 **/.env
 **/.env.local
 **/.env.*.local
 **/Dockerfile
-.dockerignore

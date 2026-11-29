@@ -1,9 +1,4 @@
 plugins {
-	// Os plugins dos serviços são resolvidos aqui uma vez só; cada serviço aplica os seus.
-	alias(libs.plugins.kotlin.jvm) apply false
-	alias(libs.plugins.kotlin.spring) apply false
-	alias(libs.plugins.spring.boot) apply false
-	alias(libs.plugins.spring.dependency.management) apply false
 	alias(libs.plugins.sonarqube)
 }
 
@@ -22,7 +17,7 @@ sonar {
 			"sonar.coverage.jacoco.xmlReportPaths",
 			serviceNames.joinToString(",") { "services/$it/build/reports/jacoco/test/jacocoTestReport.xml" },
 		)
-		// Só o ponto de entrada do Spring Boot e a borda (nginx e página estática) ficam fora da cobertura.
-		property("sonar.coverage.exclusions", "**/*Application.kt,edge/**")
+		// Exclusões definidas em buildSrc/CoverageExclusions.kt, junto com as do JaCoCo.
+		property("sonar.coverage.exclusions", CoverageExclusions.SONAR)
 	}
 }
