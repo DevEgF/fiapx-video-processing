@@ -18,6 +18,10 @@ class FileTooLargeException(maxSizeBytes: Long) :
 /** Vídeo inexistente ou de outro usuário: o mesmo erro e a mesma mensagem nos dois casos. */
 class VideoNotFoundException : VideoException("Vídeo não encontrado.")
 
+/** O vídeo existe e é do usuário, mas ainda não tem resultado para baixar (`QUEUED`, `PROCESSING`) ou nunca terá (`FAILED`). */
+class VideoNotReadyException(status: VideoStatus) :
+	VideoException("O vídeo ainda não está pronto para download (estado atual: ${status.name}).")
+
 /** Parâmetro de listagem inválido (página negativa, tamanho menor que 1). */
 class InvalidListingException(message: String) : VideoException(message)
 
@@ -28,5 +32,10 @@ class StorageUnavailableException(cause: Throwable) :
 /** A chave pedida não existe no armazenamento. */
 class StoredObjectNotFoundException(key: String) : VideoException("Objeto não encontrado no armazenamento: $key")
 
-/** O broker não confirmou a publicação (conexão, confirmação negativa, tempo esgotado ou sem rota). */
-class PublishFailedException(message: String, cause: Throwable? = null) : VideoException(message, cause)
+/**
+ * O broker não confirmou a publicação (conexão, confirmação negativa, tempo esgotado ou sem rota). [rowSpecific] é
+ * verdadeiro quando o broker recusou aquela mensagem em particular (confirmação negativa, devolução por falta de rota):
+ * outras linhas ainda podem ser publicadas. Falso quando é o broker inteiro que não responde (conexão, prazo esgotado).
+ */
+class PublishFailedException(message: String, cause: Throwable? = null, val rowSpecific: Boolean = false) :
+	VideoException(message, cause)

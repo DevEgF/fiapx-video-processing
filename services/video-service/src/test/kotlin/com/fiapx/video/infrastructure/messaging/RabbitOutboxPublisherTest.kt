@@ -16,7 +16,9 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * A decisão de o que conta como publicada: só a confirmação positiva, sem devolução por falta de rota,
@@ -65,6 +67,7 @@ class RabbitOutboxPublisherTest {
 		}
 
 		assertContains(failure.message!!, "fila cheia")
+		assertTrue(failure.rowSpecific, "a recusa é daquela linha")
 	}
 
 	@Test
@@ -77,13 +80,16 @@ class RabbitOutboxPublisherTest {
 		}
 
 		assertContains(failure.message!!, "NO_ROUTE")
+		assertTrue(failure.rowSpecific, "a falta de rota é daquela linha")
 	}
 
 	@Test
 	fun `silence from the broker is a failure after the timeout`() {
 		val started = System.nanoTime()
 
-		assertThrows<PublishFailedException> { publisher(Duration.ofMillis(200)) { _, _, _, _ -> }.publish(entry) }
+		val failure = assertThrows<PublishFailedException> { publisher(Duration.ofMillis(200)) { _, _, _, _ -> }.publish(entry) }
+
+		assertFalse(failure.rowSpecific, "o prazo esgotado é do broker inteiro")
 
 		val waitedMillis = (System.nanoTime() - started) / 1_000_000
 		assertEquals(true, waitedMillis >= 200, "esperou só $waitedMillis ms")
@@ -96,12 +102,15 @@ class RabbitOutboxPublisherTest {
 		val failure = assertThrows<PublishFailedException> { publisher { _, _, _, _ -> throw cause }.publish(entry) }
 
 		assertEquals(cause, failure.cause)
+		assertFalse(failure.rowSpecific, "a conexão é do broker inteiro")
 	}
 
 	@Test
 	fun `a confirmation that completes exceptionally is a failure`() {
-		assertThrows<PublishFailedException> {
+		val failure = assertThrows<PublishFailedException> {
 			publisher { _, _, _, correlation -> correlation.future.completeExceptionally(IllegalStateException("canal fechado")) }.publish(entry)
 		}
+
+		assertFalse(failure.rowSpecific)
 	}
 }
