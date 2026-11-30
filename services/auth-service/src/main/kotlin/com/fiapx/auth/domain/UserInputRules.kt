@@ -26,16 +26,23 @@ object UserInputRules {
 
 	/** Mensagens das regras violadas pelos valores já normalizados; vazia se estiver tudo certo. */
 	fun violations(name: String, email: String, password: String): List<String> = buildList {
-		if (name.isEmpty() || name.length > NAME_MAX_LENGTH) {
+		if (characterCount(name) !in 1..NAME_MAX_LENGTH) {
 			add("O nome deve ter entre 1 e $NAME_MAX_LENGTH caracteres.")
 		}
+		// O formato aceito só tem ASCII, então aqui caracteres e unidades UTF-16 coincidem.
 		if (email.length > EMAIL_MAX_LENGTH || !emailPattern.matches(email)) {
 			add("Informe um e-mail válido, com até $EMAIL_MAX_LENGTH caracteres.")
 		}
-		if (password.length !in PASSWORD_MIN_LENGTH..PASSWORD_MAX_LENGTH || exceedsBcryptLimit(password)) {
+		if (characterCount(password) !in PASSWORD_MIN_LENGTH..PASSWORD_MAX_LENGTH || exceedsBcryptLimit(password)) {
 			add("A senha deve ter entre $PASSWORD_MIN_LENGTH e $PASSWORD_MAX_LENGTH caracteres (até $PASSWORD_MAX_LENGTH bytes).")
 		}
 	}
+
+	/**
+	 * Caracteres de fato (pontos de código), não unidades UTF-16: um emoji conta como um, como no
+	 * VARCHAR do PostgreSQL. `String.length` contaria dois.
+	 */
+	private fun characterCount(text: String): Int = text.codePointCount(0, text.length)
 
 	/** Caracteres acentuados ocupam mais de um byte: 72 caracteres podem passar de 72 bytes. */
 	fun exceedsBcryptLimit(password: String): Boolean = password.toByteArray(Charsets.UTF_8).size > PASSWORD_MAX_LENGTH

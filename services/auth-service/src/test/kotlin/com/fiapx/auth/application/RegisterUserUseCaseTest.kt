@@ -76,6 +76,15 @@ class RegisterUserUseCaseTest {
 		assertEquals(1, useCase.register("N", TestData.uniqueEmail(), TestData.randomPassword(8)).name.length)
 	}
 
+	@Test
+	fun `characters outside the BMP count as one character each, within the 72-byte limit`() {
+		// Cada um ocupa 2 unidades UTF-16 e 4 bytes: 120 cabem no nome, 8 na senha (32 bytes) e 18 também (72 bytes).
+		val user = useCase.register(nonBmp.repeat(120), TestData.uniqueEmail(), nonBmp.repeat(8))
+
+		assertEquals(120, user.name.codePointCount(0, user.name.length))
+		useCase.register("Ana", TestData.uniqueEmail(), nonBmp.repeat(18))
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invalidInputs")
 	fun `refuses invalid input before storing anything`(case: String, name: String, email: String, password: String) {
@@ -98,6 +107,14 @@ class RegisterUserUseCaseTest {
 			Arguments.of("senha com 73 caracteres", "Ana", TestData.uniqueEmail(), TestData.randomPassword(73)),
 			// 40 caracteres, 80 bytes em UTF-8: passa do limite do BCrypt (72 bytes).
 			Arguments.of("senha com mais de 72 bytes", "Ana", TestData.uniqueEmail(), "é".repeat(40)),
+			// 7 caracteres (14 unidades UTF-16): abaixo do mínimo, embora `length` dê 14.
+			Arguments.of("senha com 7 caracteres fora do BMP", "Ana", TestData.uniqueEmail(), nonBmp.repeat(7)),
+			// 19 caracteres, 76 bytes: dentro de 72 caracteres, mas acima do limite do BCrypt.
+			Arguments.of("senha fora do BMP com mais de 72 bytes", "Ana", TestData.uniqueEmail(), nonBmp.repeat(19)),
+			Arguments.of("nome com 121 caracteres fora do BMP", nonBmp.repeat(121), TestData.uniqueEmail(), TestData.randomPassword()),
 		)
+
+		/** Um caractere fora do plano básico (U+1F600), montado em tempo de execução. */
+		private val nonBmp: String = String(Character.toChars(0x1F600))
 	}
 }
