@@ -57,14 +57,14 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 				startBroker()
 				// Os consumidores do serviço reconectam por conta própria (a cada 5 s); os avisos dessa recuperação ainda
 				// fazem parte da queda, então a captura só fecha quando eles voltaram.
-				awaitConsumers("video.status", "video.process.dlq")
+				awaitConsumers("video.status" to 2, "video.process.dlq" to 1)
 			}
 		}
 
-	/** Espera as filas voltarem a ter consumidor (declaração passiva, repetida enquanto o broker ainda sobe). */
-	private fun awaitConsumers(vararg queues: String, timeoutMillis: Long = 60_000) {
+	/** Espera cada fila voltar a ter o número de consumidores do serviço (declaração passiva, repetida enquanto o broker sobe). */
+	private fun awaitConsumers(vararg queues: Pair<String, Int>, timeoutMillis: Long = 60_000) {
 		val deadline = System.currentTimeMillis() + timeoutMillis
-		for (queue in queues) {
+		for ((queue, expected) in queues) {
 			while (System.currentTimeMillis() < deadline) {
 				val consumers = try {
 					queueInfo(queue).consumerCount
@@ -73,7 +73,7 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 				} catch (_: com.rabbitmq.client.ShutdownSignalException) {
 					0
 				}
-				if (consumers > 0) break
+				if (consumers >= expected) break
 				Thread.sleep(250)
 			}
 		}
