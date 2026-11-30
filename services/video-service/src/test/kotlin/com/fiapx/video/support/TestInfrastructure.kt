@@ -1,5 +1,6 @@
 package com.fiapx.video.support
 
+import com.fiapx.video.infrastructure.storage.StorageProperties
 import org.testcontainers.postgresql.PostgreSQLContainer
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException
@@ -26,6 +27,10 @@ object TestInfrastructure {
 	}
 
 	val storage: SeaweedFsContainer by lazy { SeaweedFsContainer().apply { start() } }
+
+	/** Propriedades do cliente S3 apontando para o servidor do teste (credenciais geradas na hora). */
+	fun storageProperties(): StorageProperties =
+		StorageProperties(storage.endpoint, "us-east-1", BUCKET, storage.keyId, storage.keyValue)
 
 	/**
 	 * Cria o bucket, com repetição: a porta S3 abre uns segundos antes de o filer aceitar a criação.

@@ -12,13 +12,13 @@ import java.time.Duration
  */
 class SeaweedFsContainer : GenericContainer<SeaweedFsContainer>(DockerImageName.parse("chrislusf/seaweedfs:4.55")) {
 
-	val accessKey: String = TestData.randomToken()
-	val secretKey: String = TestData.randomToken(32)
+	val keyId: String = TestData.randomToken()
+	val keyValue: String = TestData.randomToken(32)
 
 	init {
 		withCommand("server", "-dir=/data", "-s3", "-s3.port=8333", "-ip.bind=0.0.0.0", "-master.volumeSizeLimitMB=256")
-		withEnv("AWS_ACCESS_KEY_ID", accessKey)
-		withEnv("AWS_SECRET_ACCESS_KEY", secretKey)
+		withEnv("AWS_ACCESS_KEY_ID", keyId)
+		withEnv("AWS_SECRET_ACCESS_KEY", keyValue)
 		withExposedPorts(S3_PORT)
 		waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofSeconds(90)))
 	}

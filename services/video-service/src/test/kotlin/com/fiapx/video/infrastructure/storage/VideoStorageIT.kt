@@ -71,14 +71,7 @@ class VideoStorageIT {
 	@Test
 	fun `a failure to reach the server becomes StorageUnavailableException`() {
 		val unreachable = S3VideoStorage(
-			S3Clients.create(
-				StorageProperties(
-					endpoint = "http://localhost:1",
-					accessKey = TestInfrastructure.storage.accessKey,
-					secretKey = TestInfrastructure.storage.secretKey,
-					bucket = TestInfrastructure.BUCKET,
-				),
-			),
+			S3Clients.create(TestInfrastructure.storageProperties().copy(endpoint = "http://localhost:1")),
 			TestInfrastructure.BUCKET,
 		)
 
@@ -108,15 +101,7 @@ class VideoStorageIT {
 	}
 
 	companion object {
-		private val properties by lazy {
-			StorageProperties(
-				endpoint = TestInfrastructure.storage.endpoint,
-				accessKey = TestInfrastructure.storage.accessKey,
-				secretKey = TestInfrastructure.storage.secretKey,
-				bucket = TestInfrastructure.BUCKET,
-			)
-		}
-		private val client: S3Client by lazy { S3Clients.create(properties) }
+		private val client: S3Client by lazy { S3Clients.create(TestInfrastructure.storageProperties()) }
 
 		@BeforeAll
 		@JvmStatic

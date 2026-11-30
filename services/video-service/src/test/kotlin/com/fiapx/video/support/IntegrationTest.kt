@@ -1,7 +1,6 @@
 package com.fiapx.video.support
 
 import com.fiapx.video.infrastructure.storage.S3Clients
-import com.fiapx.video.infrastructure.storage.StorageProperties
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -102,18 +101,13 @@ abstract class IntegrationTest {
 			s3 // garante o bucket antes de o contexto subir
 			registry.add("app.storage.endpoint") { storage.endpoint }
 			registry.add("app.storage.bucket") { storage.bucket }
-			registry.add("app.storage.access-key") { storage.accessKey }
-			registry.add("app.storage.secret-key") { storage.secretKey }
+			registry.add("app.storage.access-key", storage::accessKey)
+			registry.add("app.storage.secret-key", storage::secretKey)
 			registry.add("app.auth.jwks-uri") { TestJwt.jwksUri }
 			registry.add("app.upload.max-size") { "64KB" }
 			registry.add("app.outbox.enabled") { "false" }
 		}
 
-		private fun storageProperties() = StorageProperties(
-			endpoint = TestInfrastructure.storage.endpoint,
-			bucket = TestInfrastructure.BUCKET,
-			accessKey = TestInfrastructure.storage.accessKey,
-			secretKey = TestInfrastructure.storage.secretKey,
-		)
+		private fun storageProperties() = TestInfrastructure.storageProperties()
 	}
 }
