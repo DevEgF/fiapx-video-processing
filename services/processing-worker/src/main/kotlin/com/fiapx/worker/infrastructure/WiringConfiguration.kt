@@ -14,8 +14,10 @@ import com.fiapx.worker.infrastructure.storage.S3Clients
 import com.fiapx.worker.infrastructure.storage.S3ObjectStorage
 import com.fiapx.worker.infrastructure.storage.StorageProperties
 import org.slf4j.LoggerFactory
+import org.springframework.amqp.rabbit.config.ContainerCustomizer
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
 import org.springframework.amqp.rabbit.core.RabbitTemplate
+import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -43,9 +45,22 @@ class WiringConfiguration {
 	@Bean
 	fun objectStorage(s3Client: S3Client, properties: StorageProperties): ObjectStorage = S3ObjectStorage(s3Client, properties.bucket)
 
+	/** Limpa a pasta de trabalho na criação do bean, antes de qualquer consumo (o contêiner só inicia depois dos beans). */
+	@Bean(initMethod = "clean")
+	fun workDirCleaner(properties: WorkerProperties) = WorkDirCleaner(properties.workDir)
+
+	/**
+	 * Parar o contêiner (SIGTERM) espera os processamentos em andamento por [WorkerProperties.shutdownTimeout], em vez
+	 * dos 5 s padrão do Spring AMQP: sem isso todo rollout ou redução de escala no meio de um vídeo abandona a mensagem e
+	 * gasta uma das 3 entregas. O `spring.lifecycle.timeout-per-shutdown-phase` (application.properties) usa o mesmo valor.
+	 */
+	@Bean
+	fun listenerContainerCustomizer(properties: WorkerProperties): ContainerCustomizer<SimpleMessageListenerContainer> =
+		ContainerCustomizer { it.setShutdownTimeout(properties.shutdownTimeout.toMillis()) }
+
 	@Bean
 	fun frameExtractor(properties: WorkerProperties): FrameExtractor =
-		FfmpegFrameExtractor(properties.ffmpeg.binary, properties.ffmpeg.timeout)
+		FfmpegFrameExtractor(properties.ffmpeg.binary, properties.ffmpeg.timeout, properties.ffmpeg.threads)
 
 	/**
 	 * O template do worker é só dele (o do Boot recua quando já existe um). `mandatory` liga a devolução por falta de

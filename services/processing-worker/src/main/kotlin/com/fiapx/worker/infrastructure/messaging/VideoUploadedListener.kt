@@ -14,14 +14,14 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener
  *   (`x-delivery-limit`) ela vai para `video.process.dlq`;
  * - mensagem que não é um `video.uploaded` válido: rejeitada **sem** voltar à fila, direto para `video.process.dlq`.
  *
- * `concurrency` vem de `app.worker.concurrency`; o `prefetch` de `spring.rabbitmq.listener.simple.prefetch` (1).
+ * Fila e `concurrency` vêm de `app.worker.queue` e `app.worker.concurrency` (valores em `application.properties`, a única fonte); o `prefetch` de `spring.rabbitmq.listener.simple.prefetch` (1).
  */
 class VideoUploadedListener(
 	private val parser: VideoUploadedParser,
 	private val useCase: ProcessVideoUseCase,
 ) {
 
-	@RabbitListener(queues = ["\${app.worker.queue:video.process}"], concurrency = "\${app.worker.concurrency:2}")
+	@RabbitListener(queues = ["\${app.worker.queue}"], concurrency = "\${app.worker.concurrency}")
 	fun onMessage(message: Message) {
 		val event = try {
 			parser.parse(message.body)
@@ -30,7 +30,10 @@ class VideoUploadedListener(
 			log.warn("message.malformed reason={} messageId={}", malformed.message, message.messageProperties.messageId)
 			throw AmqpRejectAndDontRequeueException("mensagem malformada: ${malformed.message}", malformed)
 		}
-		log.info("processing.received videoId={} eventId={}", event.videoId, event.eventId)
+		// Nas filas quorum o broker informa quantas vezes a mensagem já foi entregue e devolvida (inclusive pelas
+		// devolvidas porque a conexão caiu): 0 na primeira entrega, 2 na terceira, a última.
+		val deliveryCount = message.messageProperties.headers["x-delivery-count"] ?: 0
+		log.info("processing.received videoId={} eventId={} deliveryCount={}", event.videoId, event.eventId, deliveryCount)
 		useCase.process(event)
 		log.info("processing.acknowledged videoId={}", event.videoId)
 	}

@@ -99,6 +99,13 @@ class EventContractTest {
 	}
 
 	@Test
+	fun `an uppercase canonical UUID is accepted`() {
+		val body = canonical("video.uploaded").toString().replace(canonical("video.uploaded")["eventId"].stringValue(), canonical("video.uploaded")["eventId"].stringValue().uppercase())
+
+		VideoUploadedParser(json).parse(body.toByteArray())
+	}
+
+	@Test
 	fun `a message that is not a valid video uploaded event is malformed`() {
 		val parser = VideoUploadedParser(json)
 		val valid = canonical("video.uploaded")
@@ -118,6 +125,16 @@ class EventContractTest {
 			"occurredAt" to "ontem",
 			"storageKey" to "  ",
 			"userEmail" to "",
+			"eventId" to "1-2-3-4-5",
+			"userId" to "1-2-3-4-5",
+			"videoId" to "1-2-3-4-5",
+			"userId" to "0A1B2C3D4E5F4A6B8C7D9E0F1A2B3C4D",
+			// storageKey fora do contrato 3.5 (outro vídeo, outro prefixo, nome fora do padrão, caminho relativo):
+			"storageKey" to "uploads/${UUID.randomUUID()}/source.mp4",
+			"storageKey" to "outputs/${valid.uuid("videoId")}/frames.zip",
+			"storageKey" to "uploads/${valid.uuid("videoId")}/outro.mp4",
+			"storageKey" to "uploads/${valid.uuid("videoId")}/source.mp4/../../x",
+			"storageKey" to "/uploads/${valid.uuid("videoId")}/source.mp4",
 		).map { (field, value) -> edited { put(field, value) } } + listOf(
 			edited { put("videoId", 42) },
 			edited { putNull("storageKey") },

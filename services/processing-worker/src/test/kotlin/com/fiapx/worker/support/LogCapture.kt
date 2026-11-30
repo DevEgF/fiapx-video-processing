@@ -34,10 +34,10 @@ class LogCapture private constructor(private val loggers: List<Logger>) : AutoCl
 	}
 
 	companion object {
-		/** Executa [block] capturando os loggers de nome [loggerNames] (nome da classe ou categoria). */
 		/** Abre a captura sem bloco (para `@BeforeEach`); quem abre fecha com `close()` (`@AfterEach`). */
 		fun open(vararg loggerNames: String): LogCapture = LogCapture(loggerNames.map { LoggerFactory.getLogger(it) as Logger })
 
+		/** Executa [block] capturando os loggers de nome [loggerNames] (nome da classe ou categoria). */
 		fun <T> capturing(vararg loggerNames: String, block: (LogCapture) -> T): T =
 			LogCapture(loggerNames.map { LoggerFactory.getLogger(it) as Logger }).use(block)
 	}

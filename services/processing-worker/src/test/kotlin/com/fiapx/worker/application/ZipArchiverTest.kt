@@ -50,6 +50,30 @@ class ZipArchiverTest {
 	}
 
 	@Test
+	fun `each frame is deleted once it is in the zip, and the zip is still complete`() {
+		val files = listOf(frame("frame_0001.png", "a"), frame("frame_0002.png", "bb"))
+		val target = dir.resolve("frames.zip")
+
+		ZipArchiver().zip(files, target)
+
+		assertEquals(emptyList(), files.filter { Files.exists(it) })
+		ZipFile(target.toFile()).use { zip ->
+			assertContentEquals("a".toByteArray(), zip.getInputStream(zip.getEntry("frame_0001.png")).readAllBytes())
+			assertContentEquals("bb".toByteArray(), zip.getInputStream(zip.getEntry("frame_0002.png")).readAllBytes())
+		}
+	}
+
+	@Test
+	fun `a frame is deleted before the next one is read, so they never pile up with the zip`() {
+		val first = frame("frame_0001.png", "a")
+		val second = dir.resolve("frame_0002.png") // não existe: a leitura falha depois de o primeiro entrar no zip
+
+		assertThrows<NoSuchFileException> { ZipArchiver().zip(listOf(first, second), dir.resolve("frames.zip")) }
+
+		assertEquals(false, Files.exists(first))
+	}
+
+	@Test
 	fun `an empty list is an error and nothing is written`() {
 		val target = dir.resolve("frames.zip")
 

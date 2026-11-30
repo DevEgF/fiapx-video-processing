@@ -8,7 +8,10 @@ import java.util.zip.ZipOutputStream
 
 class ZipArchiver {
 
-	/** Grava em [target] um zip com uma entrada por arquivo, pelo nome base e na ordem dada. Devolve o tamanho. */
+	/**
+	 * Grava em [target] um zip com uma entrada por arquivo, pelo nome base e na ordem dada. Devolve o tamanho.
+	 * Cada arquivo é apagado assim que entra no zip: os quadros e o zip crescente não ocupam o disco ao mesmo tempo.
+	 */
 	fun zip(files: List<Path>, target: Path): Long {
 		require(files.isNotEmpty()) { "não há arquivos para compactar" }
 		ZipOutputStream(Files.newOutputStream(target)).use { zip ->
@@ -18,6 +21,7 @@ class ZipArchiver {
 				zip.putNextEntry(ZipEntry(file.fileName.toString()))
 				Files.copy(file, zip)
 				zip.closeEntry()
+				Files.delete(file)
 			}
 		}
 		return Files.size(target)

@@ -23,6 +23,11 @@ abstract class IntegrationTest {
 	companion object {
 		val workDir: Path = Files.createTempDirectory("worker-trabalho")
 
+		/** Pasta deixada por uma execução "morta", criada antes do contexto: a subida do worker tem de apagá-la. */
+		val staleFolder: Path = Files.createDirectories(workDir.resolve("abandonada-1/frames")).also {
+			Files.writeString(it.resolve("frame_0001.png"), "resto")
+		}
+
 		/** Cliente S3 do teste, com o bucket criado. */
 		val s3: S3Client by lazy {
 			S3Clients.create(TestInfrastructure.storageProperties()).also { TestInfrastructure.ensureBucket(it) }

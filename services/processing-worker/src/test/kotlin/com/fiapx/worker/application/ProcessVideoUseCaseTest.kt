@@ -170,6 +170,7 @@ class ProcessVideoUseCaseTest {
 		useCase().process(event)
 
 		assertEquals(500, publisher.only<ProcessingFailed>().reason.length)
+		assertWorkDirGone()
 	}
 
 	@Test
@@ -196,6 +197,18 @@ class ProcessVideoUseCaseTest {
 		assertEquals(3, storage.downloadAttempts)
 		assertEquals(listOf(Duration.ofSeconds(2), Duration.ofSeconds(4)), sleeps)
 		assertEquals(listOf(ProcessingStarted::class, ProcessingCompleted::class), publisher.events.map { it::class })
+		assertWorkDirGone()
+	}
+
+	@Test
+	fun `a retryable error raised by the extractor, such as a process killed by a signal, goes back to the queue with no failed event`() {
+		val event = givenSource()
+		extractor.behavior = { _, _ -> throw RetryableProcessingException("ffmpeg encerrado por sinal") }
+
+		assertThrows<RetryableProcessingException> { useCase().process(event) }
+
+		assertFalse(publisher.events.any { it is ProcessingFailed || it is ProcessingCompleted })
+		assertWorkDirGone()
 	}
 
 	@Test
