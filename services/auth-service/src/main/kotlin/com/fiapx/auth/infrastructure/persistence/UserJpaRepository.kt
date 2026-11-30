@@ -1,14 +1,18 @@
 package com.fiapx.auth.infrastructure.persistence
 
-import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.Repository
 import org.springframework.data.repository.query.Param
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
 
-interface UserJpaRepository : JpaRepository<UserEntity, UUID> {
+/**
+ * Só o que o adaptador usa. Estende [Repository], e não `JpaRepository`, para não expor `save()` e
+ * `saveAll()`: uma gravação por eles passaria por fora do `ON CONFLICT` e da regra de e-mail único.
+ */
+interface UserJpaRepository : Repository<UserEntity, UUID> {
 
 	fun findByEmail(email: String): UserEntity?
 
