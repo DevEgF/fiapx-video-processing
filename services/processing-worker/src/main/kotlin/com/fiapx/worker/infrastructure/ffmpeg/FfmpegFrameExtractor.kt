@@ -7,6 +7,7 @@ import com.fiapx.worker.domain.RetryableProcessingException
 import org.slf4j.LoggerFactory
 import java.io.InputStream
 import java.nio.file.Files
+import java.math.BigInteger
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.TimeUnit
@@ -72,7 +73,8 @@ class FfmpegFrameExtractor(
 		return frames
 	}
 
-	private fun frameNumber(frame: Path): Long = FRAME.matchEntire(frame.fileName.toString())!!.groupValues[1].toLong()
+	// BigInteger: o índice tem 4 dígitos ou mais e um nome com 19+ dígitos estouraria o Long.
+	private fun frameNumber(frame: Path): BigInteger = BigInteger(FRAME.matchEntire(frame.fileName.toString())!!.groupValues[1])
 
 	private fun kill(process: Process) {
 		process.descendants().forEach { it.destroyForcibly() }

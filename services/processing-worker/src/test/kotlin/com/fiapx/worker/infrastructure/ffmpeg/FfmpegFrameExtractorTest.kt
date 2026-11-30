@@ -177,6 +177,23 @@ class FfmpegFrameExtractorTest {
 	}
 
 	@Test
+	fun `an absurdly long frame index sorts last and does not throw`() {
+		val huge = "1".repeat(25)
+		val binary = script(
+			"enorme.sh",
+			"""for a; do last=${'$'}a; done; d=${'$'}(dirname "${'$'}last"); for n in 0002 $huge 0001 10001; do echo x > "${'$'}d/frame_${'$'}n.png"; done""",
+		)
+		val video = Files.writeString(dir.resolve("qualquer.mp4"), "x")
+
+		val frames = FfmpegFrameExtractor(binary, Duration.ofSeconds(30)).extract(video, outputDir)
+
+		assertEquals(
+			listOf("frame_0001.png", "frame_0002.png", "frame_10001.png", "frame_$huge.png"),
+			frames.map { it.fileName.toString() },
+		)
+	}
+
+	@Test
 	fun `a binary that cannot be started is an error that is not an invalid video`() {
 		val video = Files.writeString(dir.resolve("qualquer.mp4"), "x")
 

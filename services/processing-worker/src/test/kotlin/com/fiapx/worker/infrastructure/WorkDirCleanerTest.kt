@@ -33,4 +33,33 @@ class WorkDirCleanerTest {
 
 		assertEquals(false, Files.exists(root.resolve("nao-existe")))
 	}
+
+	@Test
+	fun `a symlink inside the work directory is removed as a link and its target is untouched`() {
+		val outside = Files.createDirectories(root.resolve("fora"))
+		val outsideFile = Files.writeString(outside.resolve("importante.txt"), "x")
+		val work = Files.createDirectories(root.resolve("work"))
+		Files.createSymbolicLink(work.resolve("atalho"), outside)
+
+		WorkDirCleaner(work).clean()
+
+		assertEquals(emptyList(), Files.list(work).use { it.toList() })
+		assertTrue(Files.isDirectory(outside))
+		assertTrue(Files.exists(outsideFile))
+	}
+
+	@Test
+	fun `a nested symlink is removed as a link and its target is untouched`() {
+		val outside = Files.createDirectories(root.resolve("fora"))
+		val outsideFile = Files.writeString(outside.resolve("importante.txt"), "x")
+		val work = Files.createDirectories(root.resolve("work"))
+		val nested = Files.createDirectories(work.resolve("job/frames"))
+		Files.createSymbolicLink(nested.resolve("atalho"), outside)
+
+		WorkDirCleaner(work).clean()
+
+		assertEquals(emptyList(), Files.list(work).use { it.toList() })
+		assertTrue(Files.isDirectory(outside))
+		assertTrue(Files.exists(outsideFile))
+	}
 }

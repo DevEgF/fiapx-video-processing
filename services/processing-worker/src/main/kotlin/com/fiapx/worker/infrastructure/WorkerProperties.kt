@@ -24,6 +24,23 @@ data class WorkerProperties(
 	val shutdownTimeout: Duration = Duration.ofSeconds(50),
 	val ffmpeg: Ffmpeg = Ffmpeg(),
 ) {
+	init {
+		requireSafeWorkDir(workDir)
+	}
+
+	companion object {
+		/**
+		 * A pasta é esvaziada na partida; um valor em branco (vira o diretório atual), relativo ou uma raiz apagaria o que
+		 * não é do worker. Validado aqui, uma vez, ao ligar a propriedade: a aplicação nem sobe.
+		 */
+		fun requireSafeWorkDir(workDir: Path) {
+			val normalized = workDir.normalize()
+			require(normalized.isAbsolute && normalized.root != normalized && normalized.nameCount >= 1) {
+				"Valor inseguro para app.worker.work-dir: '$workDir'. Informe um caminho absoluto que não seja a raiz do sistema de arquivos (por exemplo, /work)."
+			}
+		}
+	}
+
 	data class Ffmpeg(
 		val binary: String = "ffmpeg",
 		val timeout: Duration = Duration.ofMinutes(10),
