@@ -1,0 +1,23 @@
+# Configuração não sensível do video-service. As credenciais vêm dos Secrets postgres-credentials,
+# rabbitmq-credentials e storage-credentials (criados por infra/local/secrets.sh), só por secretKeyRef
+# no Deployment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: video-service-config
+  labels:
+    app.kubernetes.io/name: video-service
+data:
+  SERVER_PORT: "8080"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/video"
+  SPRING_DATASOURCE_USERNAME: "video"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  SPRING_RABBITMQ_HOST: "rabbitmq"
+  SPRING_RABBITMQ_PORT: "5672"
+  SPRING_RABBITMQ_USERNAME: "fiapx"
+  APP_STORAGE_ENDPOINT: "http://storage:8333"
+  APP_STORAGE_REGION: "us-east-1"
+  APP_STORAGE_BUCKET: "fiapx-videos"
+  # Chaves públicas do JWT: o JWKS do auth-service.
+  APP_AUTH_JWKS_URI: "http://auth-service:8080/.well-known/jwks.json"
+  APP_UPLOAD_MAX_SIZE: "200MB"

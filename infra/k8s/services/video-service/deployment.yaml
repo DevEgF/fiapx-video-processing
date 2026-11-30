@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: video-service
+  labels:
+    app.kubernetes.io/name: video-service
+    app.kubernetes.io/component: application
+spec:
+  # Duas réplicas: o envio continua aceitando se uma cair. O outbox é seguro com as duas
+  # (FOR UPDATE SKIP LOCKED: nenhuma linha é publicada por dois relés ao mesmo tempo).
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: video-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: video-service
+        app.kubernetes.io/component: application
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # Mesmo usuário da imagem (Dockerfile).
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: video-service
+          # Sem registry: a imagem entra no nó por `kind load docker-image`.
+          # O deploy troca esta tag pela do commit (overlay temporário); nunca usar latest.
+          image: fiapx-video-service:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: video-service-config
+          env:
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: VIDEO_DB_PASSWORD
+            - name: SPRING_RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: RABBITMQ_PASSWORD
+            - name: APP_STORAGE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: storage-credentials
+                  key: STORAGE_ACCESS_KEY
+            - name: APP_STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: storage-credentials
+                  key: STORAGE_SECRET_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          # A JVM leva alguns segundos para subir: até 3 minutos antes de liveness e readiness valerem.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # O grupo readiness inclui o banco e NÃO o RabbitMQ: com o broker fora o pod continua pronto, o envio
+          # continua aceitando e o outbox publica quando o broker volta.
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Raiz somente leitura: o Tomcat e o multipart escrevem só em /tmp. O multipart grava o arquivo em
+        # disco antes de enviá-lo ao S3, por isso o limite de 1Gi (o maior envio aceito é de 200 MB).
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

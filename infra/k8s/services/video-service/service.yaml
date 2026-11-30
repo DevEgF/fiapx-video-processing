@@ -1,0 +1,16 @@
+# Só dentro do cluster: a borda encaminha /api/videos para cá.
+apiVersion: v1
+kind: Service
+metadata:
+  name: video-service
+  labels:
+    app.kubernetes.io/name: video-service
+    app.kubernetes.io/component: application
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: video-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
