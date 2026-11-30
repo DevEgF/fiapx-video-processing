@@ -24,6 +24,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -151,21 +152,100 @@ class VideoDownloadTest : IntegrationTest() {
 
 		getBytes("/videos/${video.id}/download", token)
 
-		Eventually.await("o fluxo do armazenamento deveria estar fechado") { TestHooks.openedStreams.size == 1 && TestHooks.openedStreams.all { it.closed } }
+		Eventually.await("o fluxo do armazenamento deveria estar fechado") { TestHooks.openedStreams.size == 1 && TestHooks.openedStreams.all { it.released } }
 	}
 
 	@Test
-	fun `the storage stream is closed when the client gives up half way through a large file`() {
-		val video = completedVideo(bytes = TestData.randomBytes(40 * 1024 * 1024))
+	fun `a client that gives up half way is an INFO without stack, the storage stream is closed and aborted, and the rest of the object is not read`() {
+		val size = 80 * 1024 * 1024
+		val video = completedVideo(bytes = TestData.randomBytes(size))
 		val client = HttpClient.newHttpClient()
 		val request = HttpRequest.newBuilder(uri("/videos/${video.id}/download")).header("Authorization", "Bearer $token").GET().build()
 
-		val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
-		response.body().use { stream -> assertEquals(1024, stream.readNBytes(1024).size) }
-
-		Eventually.await("o fluxo do armazenamento deveria ser fechado mesmo com o cliente desistindo") {
-			TestHooks.openedStreams.size == 1 && TestHooks.openedStreams.all { it.closed }
+		val events = LogCapture.capturing(VideoController::class.java.name, RestExceptionHandler::class.java.name) { logs ->
+			val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
+			response.body().use { stream -> assertEquals(1024, stream.readNBytes(1024).size) }
+			Eventually.await("o fluxo do armazenamento deveria ser fechado mesmo com o cliente desistindo") {
+				TestHooks.openedStreams.size == 1 && TestHooks.openedStreams.all { it.released }
+			}
+			Eventually.await("a desistência deveria ser registrada") { logs.events.isNotEmpty() }
+			logs.events
 		}
+
+		val stream = TestHooks.openedStreams.single()
+		assertTrue(stream.aborted, "o fluxo do SDK deve ser abortado, não só fechado")
+		Thread.sleep(1500)
+		assertTrue(stream.bytesRead.get() < size / 2, "leu ${stream.bytesRead.get()} de $size bytes depois da desistência")
+		assertEquals(listOf("INFO"), events.map { it.level.toString() })
+		assertNull(events.single().throwableProxy)
+	}
+
+	private fun readUntilTheEnd(videoId: UUID): Pair<ByteArray, Throwable?> {
+		val request = HttpRequest.newBuilder(uri("/videos/$videoId/download")).header("Authorization", "Bearer $token").GET().build()
+		val received = java.io.ByteArrayOutputStream()
+		val failure = java.util.concurrent.Executors.newSingleThreadExecutor().let { executor ->
+			try {
+				executor.submit<Throwable?> {
+					try {
+						HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofInputStream()).body().use { it.transferTo(received) }
+						null
+					} catch (failure: java.io.IOException) {
+						failure
+					}
+				}.get(15, java.util.concurrent.TimeUnit.SECONDS)
+			} finally {
+				executor.shutdownNow()
+			}
+		}
+		return received.toByteArray() to failure
+	}
+
+	private fun assertStorageFailureEndsTheConnection(failure: () -> Exception) {
+		val bytes = TestData.randomBytes(2 * 1024 * 1024)
+		val video = completedVideo(bytes = bytes)
+		TestHooks.readFailure.set(300_000L to failure)
+
+		val (received, error) = LogCapture.capturing(RestExceptionHandler::class.java.name, VideoController::class.java.name) { logs ->
+			val outcome = readUntilTheEnd(video.id)
+			Eventually.await("o erro deveria ser registrado") { logs.events.any { it.level.toString() == "ERROR" } }
+			val errors = logs.events.filter { it.level.toString() == "ERROR" }
+			assertEquals(1, errors.size, errors.toString())
+			assertTrue(errors.single().formattedMessage.contains(video.id.toString()) || errors.single().throwableProxy.message.contains(video.id.toString()))
+			assertNotNull(errors.single().throwableProxy, "o ERROR leva a pilha")
+			outcome
+		}
+
+		assertNotNull(error, "o cliente deve ver a conexão encerrada, e não um corpo completo")
+		assertTrue(received.size < bytes.size)
+		assertContentEquals(bytes.copyOf(received.size), received, "só bytes do zip, nenhum JSON de erro no meio do corpo")
+		Eventually.await("o fluxo deveria ser fechado") { TestHooks.openedStreams.all { it.released } }
+		assertTrue(TestHooks.openedStreams.single().aborted)
+	}
+
+	@Test
+	fun `an IOException from the storage in the middle of the download closes the connection and is logged as an error`() =
+		assertStorageFailureEndsTheConnection { java.io.IOException("conexão com o armazenamento reiniciada") }
+
+	@Test
+	fun `a runtime failure of the SDK in the middle of the download closes the connection without writing an error body`() =
+		assertStorageFailureEndsTheConnection { software.amazon.awssdk.core.exception.SdkClientException.create("checksum diferente") }
+
+	@Test
+	fun `HEAD answers the headers of the download without transferring the object`() {
+		val video = completedVideo(bytes = TestData.randomBytes(30_000))
+		val request = HttpRequest.newBuilder(uri("/videos/${video.id}/download")).header("Authorization", "Bearer $token")
+			.method("HEAD", HttpRequest.BodyPublishers.noBody()).build()
+
+		val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofByteArray())
+
+		assertEquals(200, response.statusCode())
+		assertEquals("30000", response.headers().firstValue("Content-Length").get())
+		assertEquals("application/zip", response.headers().firstValue("Content-Type").get())
+		assertEquals("attachment; filename=\"aula-01_frames.zip\"", response.headers().firstValue("Content-Disposition").get())
+		assertEquals(0, response.body().size)
+		Eventually.await("o fluxo deveria ser fechado") { TestHooks.openedStreams.size == 1 && TestHooks.openedStreams.all { it.released } }
+		assertEquals(0, TestHooks.openedStreams.single().bytesRead.get(), "HEAD não lê o objeto")
+		assertTrue(TestHooks.openedStreams.single().aborted)
 	}
 
 	@Test

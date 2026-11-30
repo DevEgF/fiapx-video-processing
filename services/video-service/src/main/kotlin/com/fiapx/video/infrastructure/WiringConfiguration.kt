@@ -12,6 +12,7 @@ import com.fiapx.video.domain.OutboxPublisher
 import com.fiapx.video.domain.OutboxStore
 import com.fiapx.video.domain.VideoRepository
 import com.fiapx.video.domain.VideoStorage
+import com.fiapx.video.infrastructure.messaging.ConsumerErrorHandler
 import com.fiapx.video.infrastructure.messaging.DeadLetterListener
 import com.fiapx.video.infrastructure.messaging.DeadLetterParser
 import com.fiapx.video.infrastructure.messaging.MessageRetry
@@ -141,11 +142,12 @@ class WiringConfiguration {
 
 	/**
 	 * Os consumidores decidem sozinhos o destino de cada mensagem (confirmar, rejeitar sem voltar à fila, devolver à fila) e
-	 * já registram o motivo; o tratador padrão do contêiner só repetiria isso como um WARN com pilha a cada rejeição.
+	 * já registram o motivo; o [ConsumerErrorHandler] só fala quando uma exceção inesperada escapa (ERROR, e a mensagem é
+	 * rejeitada, pois `default-requeue-rejected=false`).
 	 */
 	@Bean
 	fun listenerContainerCustomizer(): ContainerCustomizer<SimpleMessageListenerContainer> =
-		ContainerCustomizer { it.setErrorHandler { } }
+		ContainerCustomizer { it.setErrorHandler(ConsumerErrorHandler()) }
 
 	@Bean
 	fun outboxRelay(store: OutboxStore, publisher: OutboxPublisher) = OutboxRelay(store, publisher)

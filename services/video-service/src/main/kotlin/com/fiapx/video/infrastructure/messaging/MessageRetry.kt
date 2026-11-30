@@ -6,7 +6,9 @@ import org.springframework.amqp.ImmediateRequeueAmqpException
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.RecoverableDataAccessException
 import org.springframework.dao.TransientDataAccessException
-import org.springframework.transaction.TransactionException
+import org.springframework.transaction.CannotCreateTransactionException
+import org.springframework.transaction.TransactionSystemException
+import org.springframework.transaction.TransactionTimedOutException
 import java.time.Duration
 
 /**
@@ -53,13 +55,17 @@ class MessageRetry(
 		error("inalcançável: attempts >= 1")
 	}
 
-	/** Banco fora, conexão perdida, tempo esgotado: o que outra tentativa pode resolver (a causa pode estar embrulhada). */
+	/**
+	 * Banco fora, conexão perdida, tempo esgotado: o que outra tentativa pode resolver (a causa pode estar embrulhada). Erro de
+	 * uso da transação (estado ilegal, sem transação) é defeito de programação e não é transitório.
+	 */
 	private fun isTransient(failure: Throwable): Boolean {
 		var cause: Throwable? = failure
 		var depth = 0
 		while (cause != null && depth++ < MAX_CAUSE_DEPTH) {
 			if (cause is TransientDataAccessException || cause is DataAccessResourceFailureException ||
-				cause is RecoverableDataAccessException || cause is TransactionException
+				cause is RecoverableDataAccessException || cause is CannotCreateTransactionException ||
+				cause is TransactionSystemException || cause is TransactionTimedOutException
 			) {
 				return true
 			}

@@ -1,13 +1,12 @@
 package com.fiapx.video.infrastructure.messaging
 
 import com.fiapx.video.domain.ProcessingCompleted
-import com.fiapx.video.domain.ProcessingFailed
+import com.fiapx.video.domain.ProcessingFailureReported
 import com.fiapx.video.domain.ProcessingStarted
 import com.fiapx.video.support.RepositoryRoot
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import tools.jackson.databind.json.JsonMapper
-import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -32,7 +31,7 @@ class StatusEventParserTest {
 	fun `the canonical started example is a ProcessingStarted`() {
 		val event = parser.parse("video.processing.started", canonical("video.processing.started").toByteArray())
 
-		assertEquals(ProcessingStarted(UUID.fromString("c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f"), Instant.parse("2026-11-23T14:05:14.102Z"), UUID.fromString("b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60")), event)
+		assertEquals(ProcessingStarted(UUID.fromString("b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60"), UUID.fromString("c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f")), event)
 	}
 
 	@Test
@@ -42,15 +41,13 @@ class StatusEventParserTest {
 		assertEquals(UUID.fromString("b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60"), event.videoId)
 		assertEquals("outputs/b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60/frames.zip", event.zipKey)
 		assertEquals(128, event.frameCount)
-		assertEquals("ana.souza@example.com", event.userEmail)
 	}
 
 	@Test
-	fun `the canonical failed example is a ProcessingFailed with the reason`() {
-		val event = assertIs<ProcessingFailed>(parser.parse("video.processing.failed", canonical("video.processing.failed").toByteArray()))
+	fun `the canonical failed example is a ProcessingFailureReported with the reason`() {
+		val event = assertIs<ProcessingFailureReported>(parser.parse("video.processing.failed", canonical("video.processing.failed").toByteArray()))
 
 		assertEquals("Arquivo de vídeo corrompido: não foi possível extrair os quadros.", event.reason)
-		assertEquals("aula-01.mp4", event.originalFilename)
 	}
 
 	@Test
@@ -75,8 +72,17 @@ class StatusEventParserTest {
 	}
 
 	@Test
-	fun `a missing, blank or badly typed field is malformed`() {
-		for (field in listOf("videoId", "zipKey", "frameCount", "zipSizeBytes", "durationMs", "userEmail", "eventId", "occurredAt")) {
+	fun `only what the transition uses is required, so a final event is never lost for a missing extra field`() {
+		for (field in listOf("zipSizeBytes", "durationMs", "userId", "userEmail", "originalFilename", "eventId", "occurredAt")) {
+			assertIs<ProcessingCompleted>(parser.parse("video.processing.completed", completed(remove = setOf(field))), "sem $field")
+		}
+		assertIs<ProcessingCompleted>(parser.parse("video.processing.completed", completed(mapOf("zipSizeBytes" to "muitos", "eventId" to "x"))))
+		assertIs<ProcessingStarted>(parser.parse("video.processing.started", """{"videoId":"b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60"}""".toByteArray()))
+	}
+
+	@Test
+	fun `a missing or badly typed field of the transition is malformed`() {
+		for (field in listOf("videoId", "zipKey", "frameCount")) {
 			assertThrows<MalformedMessageException>("sem $field") { parser.parse("video.processing.completed", completed(remove = setOf(field))) }
 		}
 		assertThrows<MalformedMessageException> { parser.parse("video.processing.completed", completed(mapOf("zipKey" to " "))) }
@@ -86,11 +92,20 @@ class StatusEventParserTest {
 		assertThrows<MalformedMessageException> { parser.parse("video.processing.completed", completed(mapOf("frameCount" to -1))) }
 		assertThrows<MalformedMessageException> { parser.parse("video.processing.completed", completed(mapOf("frameCount" to 5_000_000_000L))) }
 		assertThrows<MalformedMessageException> { parser.parse("video.processing.completed", completed(mapOf("zipKey" to "z".repeat(401)))) }
-		assertThrows<MalformedMessageException> { parser.parse("video.processing.completed", completed(mapOf("occurredAt" to "ontem"))) }
+		assertThrows<MalformedMessageException> { parser.parse("video.processing.started", """{"eventId":"c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f"}""".toByteArray()) }
 	}
 
 	@Test
-	fun `only the canonical UUID form is accepted`() {
+	fun `a failed event without a usable reason gets the default text instead of being rejected`() {
+		for (body in listOf("""{"videoId":"b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60"}""", """{"videoId":"b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60","reason":"  "}""", """{"videoId":"b7e0c3a4-52d1-4f08-8a9e-1d2c3b4a5f60","reason":7}""")) {
+			val event = assertIs<ProcessingFailureReported>(parser.parse("video.processing.failed", body.toByteArray()), body)
+
+			assertEquals("Falha no processamento do vídeo.", event.reason, body)
+		}
+	}
+
+	@Test
+	fun `only the canonical UUID form is accepted for the video id`() {
 		assertThrows<MalformedMessageException> { parser.parse("video.processing.completed", completed(mapOf("videoId" to "1-2-3-4-5"))) }
 		assertThrows<MalformedMessageException> { parser.parse("video.processing.completed", completed(mapOf("videoId" to "b7e0c3a452d14f088a9e1d2c3b4a5f60"))) }
 		assertIs<ProcessingCompleted>(

@@ -34,6 +34,9 @@ object TestHooks {
 
 	val openFailure = AtomicReference<RuntimeException?>(null)
 
+	/** Se armado, o próximo fluxo aberto falha com a exceção dada depois de entregar tantos bytes. */
+	val readFailure = AtomicReference<Pair<Long, () -> Exception>?>(null)
+
 	val openedStreams = CopyOnWriteArrayList<TrackedStream>()
 
 	fun reset() {
@@ -41,13 +44,38 @@ object TestHooks {
 		transitionCalls.set(0)
 		transitionFailure.set { org.springframework.dao.DataAccessResourceFailureException("banco indisponível (simulado)") }
 		openFailure.set(null)
+		readFailure.set(null)
 		openedStreams.clear()
 	}
 
-	class TrackedStream(inner: InputStream) : FilterInputStream(inner) {
+	class TrackedStream(inner: InputStream, private val failAfter: Long? = null, private val failure: (() -> Exception)? = null) :
+		FilterInputStream(inner) {
 		@Volatile
 		var closed = false
 			private set
+
+		@Volatile
+		var aborted = false
+
+		/** Devolvido ao armazenamento: fechado ou abortado. */
+		val released: Boolean get() = closed || aborted
+
+		val bytesRead = java.util.concurrent.atomic.AtomicLong(0)
+
+		override fun read(): Int {
+			val value = read(single, 0, 1)
+			return if (value < 0) -1 else single[0].toInt() and 0xFF
+		}
+
+		override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+			if (failAfter != null && bytesRead.get() >= failAfter) throw checkNotNull(failure).invoke()
+			val limit = if (failAfter == null) length else minOf(length.toLong(), failAfter - bytesRead.get()).toInt()
+			val count = super.read(buffer, offset, limit)
+			if (count > 0) bytesRead.addAndGet(count.toLong())
+			return count
+		}
+
+		private val single = ByteArray(1)
 
 		override fun close() {
 			closed = true
@@ -83,9 +111,13 @@ private class HookedVideoStorage(private val delegate: VideoStorage) : VideoStor
 	override fun open(key: String): StoredObject {
 		TestHooks.openFailure.get()?.let { throw it }
 		val opened = delegate.open(key)
-		val tracked = TestHooks.TrackedStream(opened.stream)
+		val failing = TestHooks.readFailure.getAndSet(null)
+		val tracked = TestHooks.TrackedStream(opened.stream, failing?.first, failing?.second)
 		TestHooks.openedStreams += tracked
-		return StoredObject(tracked, opened.sizeBytes)
+		return StoredObject(tracked, opened.sizeBytes) {
+			tracked.aborted = true
+			opened.abort()
+		}
 	}
 }
 

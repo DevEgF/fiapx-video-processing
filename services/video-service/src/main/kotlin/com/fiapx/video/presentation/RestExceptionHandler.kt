@@ -8,6 +8,7 @@ import com.fiapx.video.domain.UnsupportedFormatException
 import com.fiapx.video.domain.VideoNotFoundException
 import com.fiapx.video.domain.VideoNotReadyException
 import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -62,8 +63,11 @@ class RestExceptionHandler : ResponseEntityExceptionHandler() {
 	}
 
 	@ExceptionHandler(Exception::class)
-	fun handleUnexpected(exception: Exception, request: HttpServletRequest): ResponseEntity<ErrorResponse> {
+	fun handleUnexpected(exception: Exception, request: HttpServletRequest, response: HttpServletResponse): ResponseEntity<ErrorResponse>? {
 		logServerError(HttpStatus.INTERNAL_SERVER_ERROR.value(), request.method, request.requestURI, exception)
+		// Resposta já enviada (um download que falhou no meio): escrever o JSON de erro o misturaria ao corpo. Sem corpo,
+		// o contêiner encerra a conexão e o cliente vê a transferência incompleta.
+		if (response.isCommitted) return null
 		return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCodes.INTERNAL_ERROR, INTERNAL_ERROR_MESSAGE)
 	}
 

@@ -12,6 +12,9 @@ import java.util.UUID
 /** O zip pronto para ser entregue: o nome sugerido e o fluxo direto do armazenamento. Quem recebe fecha. */
 data class ZipDownload(val filename: String, val content: StoredObject) : AutoCloseable {
 	override fun close() = content.close()
+
+	/** Descarta o fluxo sem ler o que falta (transferência que não terminou, ou que nem começou). */
+	fun abort() = content.abort()
 }
 
 /**
@@ -24,12 +27,13 @@ class DownloadVideoUseCase(private val videos: VideoRepository, private val stor
 		val video = videos.findByIdAndOwner(videoId, ownerId) ?: throw VideoNotFoundException()
 		if (video.status != VideoStatus.COMPLETED) throw VideoNotReadyException(video.status)
 		val zipKey = checkNotNull(video.zipKey) { "vídeo $videoId concluído sem zipKey" }
+		val filename = zipFilename(video.originalFilename)
 		val content = try {
 			storage.open(zipKey)
 		} catch (missing: StoredObjectNotFoundException) {
 			throw IllegalStateException("vídeo $videoId concluído, mas o zip $zipKey não existe no armazenamento", missing)
 		}
-		return ZipDownload(zipFilename(video.originalFilename), content)
+		return ZipDownload(filename, content)
 	}
 
 	private fun zipFilename(originalFilename: String): String {

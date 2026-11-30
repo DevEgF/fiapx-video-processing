@@ -9,6 +9,10 @@ import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.transaction.CannotCreateTransactionException
+import org.springframework.transaction.IllegalTransactionStateException
+import org.springframework.transaction.NoTransactionException
+import org.springframework.transaction.TransactionSystemException
+import org.springframework.transaction.TransactionTimedOutException
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -115,6 +119,42 @@ class MessageRetryTest {
 			assertTrue(Thread.currentThread().isInterrupted)
 		} finally {
 			Thread.interrupted()
+		}
+	}
+
+	@Test
+	fun `a programming error in the transaction use is rejected at once, it never fixes itself`() {
+		for (error in listOf(IllegalTransactionStateException("sem transação"), NoTransactionException("nenhuma"))) {
+			var calls = 0
+
+			LogCapture.capturing(logger) {
+				assertThrows<AmqpRejectAndDontRequeueException>(error.javaClass.simpleName) {
+					retry.run("teste") {
+						calls++
+						throw error
+					}
+				}
+			}
+
+			assertEquals(1, calls, error.javaClass.simpleName)
+		}
+	}
+
+	@Test
+	fun `the transaction failures that a later attempt can fix are retried`() {
+		for (error in listOf(TransactionSystemException("commit falhou"), TransactionTimedOutException("tempo"))) {
+			var calls = 0
+
+			LogCapture.capturing(logger) {
+				assertThrows<ImmediateRequeueAmqpException>(error.javaClass.simpleName) {
+					retry.run("teste") {
+						calls++
+						throw error
+					}
+				}
+			}
+
+			assertEquals(5, calls, error.javaClass.simpleName)
 		}
 	}
 }
