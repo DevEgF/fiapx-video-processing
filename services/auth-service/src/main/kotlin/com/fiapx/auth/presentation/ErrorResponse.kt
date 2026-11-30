@@ -3,10 +3,21 @@ package com.fiapx.auth.presentation
 /** Corpo de toda resposta de erro: `{code, message}`, com a mensagem em português. */
 data class ErrorResponse(val code: String, val message: String)
 
-/** Códigos do contrato (seção 3.2) e o do erro inesperado. */
+/**
+ * Códigos de erro. Os do domínio vêm do contrato (seção 3.2); os genéricos valem para os quatro
+ * serviços: 401 `UNAUTHORIZED` (sem autenticação válida, onde o serviço autentica), 403 `FORBIDDEN`
+ * (negado), 404 `NOT_FOUND`, 405 `METHOD_NOT_ALLOWED` e 500 `INTERNAL_ERROR`.
+ */
 object ErrorCodes {
 	const val VALIDATION_ERROR = "VALIDATION_ERROR"
 	const val EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED"
 	const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
+	const val UNAUTHORIZED = "UNAUTHORIZED"
+	const val FORBIDDEN = "FORBIDDEN"
+	const val NOT_FOUND = "NOT_FOUND"
+	const val METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
 	const val INTERNAL_ERROR = "INTERNAL_ERROR"
+
+	/** Status que nenhum código acima descreve (por exemplo, um 4xx fora do padrão). */
+	const val REQUEST_ERROR = "REQUEST_ERROR"
 }

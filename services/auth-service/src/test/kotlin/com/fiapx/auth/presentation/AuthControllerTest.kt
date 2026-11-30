@@ -129,10 +129,16 @@ class AuthControllerTest : IntegrationTest() {
 	}
 
 	@Test
-	fun `routes other than the public ones are denied`() {
-		assertEquals(403, get("/auth/users").statusCode())
-		assertEquals(403, get("/actuator/env").statusCode())
-		assertEquals(403, get("/").statusCode())
+	fun `routes other than the public ones are denied with 403 FORBIDDEN and the error body`() {
+		for (path in listOf("/auth/users", "/actuator/env", "/")) {
+			assertError(get(path), 403, "FORBIDDEN")
+		}
+	}
+
+	@Test
+	fun `a wrong method on a public path is also 403 FORBIDDEN with the error body`() {
+		assertError(get("/auth/login"), 403, "FORBIDDEN")
+		assertError(postJson("/.well-known/jwks.json", mapOf("x" to 1)), 403, "FORBIDDEN")
 	}
 
 	private fun assertError(response: HttpResponse<String>, status: Int, code: String) {
