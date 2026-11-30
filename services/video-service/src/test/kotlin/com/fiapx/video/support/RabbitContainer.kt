@@ -11,6 +11,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.Base64
+import java.util.UUID
 
 /**
  * RabbitMQ real (a mesma imagem do cluster) com a topologia canônica, `infra/k8s/base/rabbitmq/definitions.json`,
@@ -44,17 +45,39 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 
 	/**
 	 * Executa [block] com o broker fora do ar e o religa no fim. O cliente do RabbitMQ registra um WARN quando a
-	 * conexão cai de repente (esperado aqui); a captura o mantém fora da saída dos testes.
+	 * conexão cai de repente, e cada consumidor do serviço outro ao perdê-la (esperados aqui); a captura os mantém
+	 * fora da saída dos testes.
 	 */
 	fun <T> withBrokerDown(block: () -> T): T =
-		LogCapture.capturing("com.rabbitmq.client.impl.ForgivingExceptionHandler") {
+		LogCapture.capturing("com.rabbitmq.client.impl.ForgivingExceptionHandler", "org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer") {
 			stopBroker()
 			try {
 				block()
 			} finally {
 				startBroker()
+				// Os consumidores do serviço reconectam por conta própria (a cada 5 s); os avisos dessa recuperação ainda
+				// fazem parte da queda, então a captura só fecha quando eles voltaram.
+				awaitConsumers("video.status", "video.process.dlq")
 			}
 		}
+
+	/** Espera as filas voltarem a ter consumidor (declaração passiva, repetida enquanto o broker ainda sobe). */
+	private fun awaitConsumers(vararg queues: String, timeoutMillis: Long = 60_000) {
+		val deadline = System.currentTimeMillis() + timeoutMillis
+		for (queue in queues) {
+			while (System.currentTimeMillis() < deadline) {
+				val consumers = try {
+					queueInfo(queue).consumerCount
+				} catch (_: IOException) {
+					0
+				} catch (_: com.rabbitmq.client.ShutdownSignalException) {
+					0
+				}
+				if (consumers > 0) break
+				Thread.sleep(250)
+			}
+		}
+	}
 
 	fun purge(queue: String) {
 		val response = request("DELETE", "/api/queues/%2F/$queue/contents", null)
@@ -88,6 +111,45 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 			if (received.size < count) Thread.sleep(250)
 		}
 		return received
+	}
+
+	/**
+	 * Publica na [exchange] pela API de management, como o worker faria (persistente, JSON, `message_id` próprio).
+	 * Devolve se alguma fila recebeu a mensagem. [headers] entram nas propriedades (por exemplo `x-death`, que o
+	 * broker coloca nas mensagens mortas).
+	 */
+	fun publish(exchange: String, routingKey: String, payload: String, headers: Map<String, Any> = emptyMap()): Boolean {
+		val body = json.writeValueAsString(
+			mapOf(
+				"properties" to mapOf(
+					"delivery_mode" to 2,
+					"content_type" to "application/json",
+					"message_id" to UUID.randomUUID().toString(),
+					"headers" to headers,
+				),
+				"routing_key" to routingKey,
+				"payload" to payload,
+				"payload_encoding" to "string",
+			),
+		)
+		val response = request("POST", "/api/exchanges/%2F/$exchange/publish", body)
+		check(response.statusCode() == 200) { "publicação em $exchange falhou: ${response.statusCode()} ${response.body()}" }
+		return json.readTree(response.body())["routed"].asBoolean()
+	}
+
+	/** Mensagens prontas na fila agora (contagem exata, por declaração passiva; as não confirmadas não entram). */
+	fun depth(queue: String): Int = queueInfo(queue).messageCount
+
+	private fun queueInfo(queue: String): com.rabbitmq.client.AMQP.Queue.DeclareOk {
+		val factory = com.rabbitmq.client.ConnectionFactory().apply {
+			host = this@RabbitContainer.host
+			port = amqpPort
+			setUsername(adminUsername)
+			setPassword(adminPassword)
+		}
+		factory.newConnection().use { connection ->
+			connection.createChannel().use { channel -> return channel.queueDeclarePassive(queue) }
+		}
 	}
 
 	private fun request(method: String, path: String, body: String?): HttpResponse<String> {

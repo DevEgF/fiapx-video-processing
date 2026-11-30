@@ -7,6 +7,8 @@ import com.fiapx.video.domain.InvalidListingException
 import com.fiapx.video.domain.StorageUnavailableException
 import com.fiapx.video.domain.UnsupportedFormatException
 import com.fiapx.video.domain.VideoNotFoundException
+import com.fiapx.video.domain.VideoNotReadyException
+import com.fiapx.video.domain.VideoStatus
 import com.fiapx.video.support.LogCapture
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpMethod
@@ -49,6 +51,15 @@ class RestExceptionHandlerTest {
 			HttpStatus.BAD_REQUEST to "VALIDATION_ERROR",
 			handler.handleInvalidListing(InvalidListingException("A página não pode ser negativa.")).let { it.statusCode to it.body!!.code },
 		)
+	}
+
+	@Test
+	fun `a video that is not ready answers 409 VIDEO_NOT_READY with the current state in the message`() {
+		val response = handler.handleVideoNotReady(VideoNotReadyException(VideoStatus.PROCESSING))
+
+		assertEquals(HttpStatus.CONFLICT, response.statusCode)
+		assertEquals("VIDEO_NOT_READY", response.body!!.code)
+		assertContains(response.body!!.message, "PROCESSING")
 	}
 
 	@Test

@@ -4,6 +4,7 @@ import com.fiapx.video.application.OutboxRelay
 import com.fiapx.video.domain.OutboxEntry
 import com.fiapx.video.domain.OutboxPublisher
 import com.fiapx.video.domain.OutboxStore
+import com.fiapx.video.support.Eventually
 import com.fiapx.video.support.IntegrationTest
 import com.fiapx.video.support.LogCapture
 import com.fiapx.video.support.RepositoryRoot
@@ -176,7 +177,61 @@ class OutboxRelayIT : IntegrationTest() {
 		assertEquals(0, published)
 		assertNull(publishedAt(id))
 		assertTrue(events.single().formattedMessage.contains(id.toString()))
+		assertTrue(events.single().formattedMessage.contains("video.sem.rota"))
 		assertTrue(rabbitAdmin.drain(QUEUE).isEmpty())
+	}
+
+	@Test
+	fun `a row that never finds a route does not block the rows behind it, and stays pending`() {
+		val stuck = seed(routingKey = "video.sem.rota", createdAt = Instant.now().minusSeconds(10))
+		val behind = seed(createdAt = Instant.now().minusSeconds(5))
+		val last = seed(createdAt = Instant.now())
+
+		val (published, events) = LogCapture.capturing(OutboxRelay::class.java.name) { logs -> relay.publishPending() to logs.events }
+
+		assertEquals(2, published)
+		assertNull(publishedAt(stuck), "a linha sem rota continua pendente")
+		assertNotNull(publishedAt(behind))
+		assertNotNull(publishedAt(last))
+		assertEquals(1, pendingCount())
+		assertEquals(1, events.size)
+		assertTrue(events.single().formattedMessage.contains(stuck.toString()))
+		val messages = rabbitAdmin.awaitMessages(QUEUE, 2)
+		assertEquals(listOf(behind.toString(), last.toString()), messages.map { it["properties"]["message_id"].stringValue() })
+		// A cada rodada a linha presa é tentada de novo e avisada de novo, sem impedir as outras.
+		val again = seed()
+		assertEquals(1, LogCapture.capturing(OutboxRelay::class.java.name) { relay.publishPending() })
+		assertNotNull(publishedAt(again))
+		assertNull(publishedAt(stuck))
+	}
+
+	@Test
+	fun `a failed event goes out through the outbox to the notification queue and to the status queue`() {
+		rabbitAdmin.purge("video.notification")
+		val videoId = UUID.randomUUID()
+		val id = seed(
+			routingKey = "video.processing.failed",
+			payload = json.writeValueAsString(
+				mapOf(
+					"eventId" to UUID.randomUUID().toString(), "occurredAt" to "2026-11-23T14:06:03.250Z", "videoId" to videoId.toString(),
+					"userId" to UUID.randomUUID().toString(), "userEmail" to "ana@fiapx.test", "originalFilename" to "aula.mp4",
+					"reason" to "tentativas de processamento esgotadas",
+				),
+			),
+		)
+
+		// O vídeo é desconhecido: o consumidor de video.status registra o aviso (capturado, para não sujar a saída).
+		val statusWarnings = LogCapture.capturing(StatusEventsListener::class.java.name) { logs ->
+			assertEquals(1, relay.publishPending())
+			Eventually.await("o consumidor de video.status deveria receber o evento") { logs.events.isNotEmpty() }
+			logs.events
+		}
+
+		assertTrue(statusWarnings.single().formattedMessage.contains(videoId.toString()))
+		assertNotNull(publishedAt(id))
+		val notification = rabbitAdmin.awaitMessages("video.notification", 1).single()
+		assertEquals("video.processing.failed", notification["routing_key"].stringValue())
+		assertEquals(id.toString(), notification["properties"]["message_id"].stringValue())
 	}
 
 	@Test

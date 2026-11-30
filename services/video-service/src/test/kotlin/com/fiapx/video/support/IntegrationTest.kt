@@ -5,6 +5,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.annotation.Import
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -30,6 +31,7 @@ import java.util.UUID
  * Cada teste usa dados próprios (e-mails e ids únicos) em vez de limpar o banco.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@Import(TestHooksConfiguration::class)
 abstract class IntegrationTest {
 
 	@LocalServerPort
@@ -44,6 +46,10 @@ abstract class IntegrationTest {
 
 	protected fun delete(path: String, token: String? = null): HttpResponse<String> =
 		send(request(path, token).DELETE())
+
+	/** GET que devolve os bytes do corpo (para o download do zip, que não é texto). */
+	protected fun getBytes(path: String, token: String? = null): HttpResponse<ByteArray> =
+		http.send(request(path, token).GET().build(), HttpResponse.BodyHandlers.ofByteArray())
 
 	protected fun postText(path: String, text: String, token: String? = null): HttpResponse<String> =
 		send(request(path, token).header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString(text)))
@@ -120,6 +126,9 @@ abstract class IntegrationTest {
 			registry.add("app.auth.jwks-uri") { TestJwt.jwksUri }
 			registry.add("app.upload.max-size") { "64KB" }
 			registry.add("app.outbox.enabled") { "false" }
+			// Esperas curtas entre as tentativas locais dos consumidores (em produção, de 1 s a 10 s).
+			registry.add("app.messaging.retry-initial-delay") { "20ms" }
+			registry.add("app.messaging.retry-max-delay") { "100ms" }
 		}
 
 		private fun storageProperties() = TestInfrastructure.storageProperties()
