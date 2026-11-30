@@ -8,13 +8,17 @@ internal object UploadRules {
 	private const val MAX_NAME_LENGTH = 255
 
 	/**
-	 * O nome que o usuário vê: sem componentes de caminho (`/` e `\`), sem caracteres de controle, cortado em
+	 * O nome que o usuário vê: sem componentes de caminho (`/` e `\`), sem caracteres de controle nem de formatação Unicode (categoria Cf, como U+202E, que inverte o texto), cortado em
 	 * 255 pontos de código (o corte tira do começo do nome, para a extensão continuar visível). É só dado;
 	 * nunca entra na chave do objeto.
 	 */
 	fun displayName(rawFilename: String): String {
 		val lastComponent = rawFilename.substringAfterLast('/').substringAfterLast('\\')
-		val printable = lastComponent.filter { !Character.isISOControl(it) }.trim()
+		val printable = lastComponent.codePoints()
+			.filter { !Character.isISOControl(it) && Character.getType(it) != Character.FORMAT.toInt() }
+			.collect(::StringBuilder, StringBuilder::appendCodePoint, StringBuilder::append)
+			.toString()
+			.trim()
 		if (printable.codePointCount(0, printable.length) <= MAX_NAME_LENGTH) return printable
 		val suffix = if ('.' in printable) "." + printable.substringAfterLast('.') else ""
 		val suffixLength = suffix.codePointCount(0, suffix.length)

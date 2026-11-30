@@ -87,6 +87,15 @@ class VideoControllerTest : IntegrationTest() {
 	}
 
 	@Test
+	fun `a file of exactly the limit is accepted, even with the multipart overhead, and one byte more is 413`() {
+		// O limite configurado nos testes é 64KB (IntegrationTest).
+		val limit = 64 * 1024
+
+		assertEquals(202, upload(token, "limite.mp4", ByteArray(limit) { 1 }).statusCode())
+		assertError(upload(token, "acima.mp4", ByteArray(limit + 1) { 1 }), 413, "FILE_TOO_LARGE")
+	}
+
+	@Test
 	fun `a request without the file part is 400 VALIDATION_ERROR`() {
 		assertError(upload(token, "aula.mp4", byteArrayOf(1), partName = "outro"), 400, "VALIDATION_ERROR")
 	}

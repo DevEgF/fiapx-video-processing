@@ -2,19 +2,20 @@ package com.fiapx.video.infrastructure.messaging
 
 import com.fiapx.video.application.OutboxRelay
 import org.slf4j.LoggerFactory
-import org.springframework.scheduling.annotation.Scheduled
 
-/** Chama o relé a cada `app.outbox.poll-interval`, com espera fixa entre o fim de uma rodada e o começo da próxima. */
+/**
+ * Uma rodada do relé. O intervalo entre rodadas vem de `app.outbox.poll-interval` ([OutboxProperties]), registrado
+ * em `WiringConfiguration`. Nenhuma exceção escapa: uma rodada que falha (banco indisponível, por exemplo) não
+ * pode matar o agendamento, a próxima tenta de novo.
+ */
 class OutboxScheduler(private val relay: OutboxRelay, private val batchSize: Int) {
 
-	@Scheduled(fixedDelayString = "\${app.outbox.poll-interval:1s}")
 	fun poll() {
 		try {
 			val published = relay.publishPending(batchSize)
 			if (published > 0) log.debug("outbox.published count={}", published)
 		} catch (failure: Exception) {
-			// Banco indisponível, por exemplo: a próxima rodada tenta de novo.
-			log.warn("outbox.poll_failed reason={}", failure.message)
+			log.warn("outbox.poll_failed", failure)
 		}
 	}
 

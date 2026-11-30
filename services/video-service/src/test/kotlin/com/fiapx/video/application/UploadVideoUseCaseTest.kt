@@ -94,6 +94,14 @@ class UploadVideoUseCaseTest {
 	}
 
 	@Test
+	fun `unicode format characters such as the right to left override are removed from the stored name`() {
+		val video = useCase.upload(owner, "aula\u202Egpj.mp4\u200B", 1, ByteArrayInputStream(byteArrayOf(1)))
+
+		assertEquals("aulagpj.mp4", video.originalFilename)
+		assertEquals("uploads/$videoId/source.mp4", video.storageKey)
+	}
+
+	@Test
 	fun `a name with emoji is cut by code points and never in the middle of a character`() {
 		val name = "\uD83D\uDE00".repeat(300) + ".mp4"
 

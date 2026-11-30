@@ -3,6 +3,7 @@ package com.fiapx.video.infrastructure
 import com.fiapx.video.application.GetVideoUseCase
 import com.fiapx.video.application.ListVideosUseCase
 import com.fiapx.video.application.OutboxRelay
+import com.fiapx.video.application.UploadAdmission
 import com.fiapx.video.application.UploadVideoUseCase
 import com.fiapx.video.domain.OutboxPublisher
 import com.fiapx.video.domain.OutboxStore
@@ -18,6 +19,8 @@ import com.fiapx.video.infrastructure.security.AuthProperties
 import com.fiapx.video.infrastructure.storage.S3Clients
 import com.fiapx.video.infrastructure.storage.S3VideoStorage
 import com.fiapx.video.infrastructure.storage.StorageProperties
+import org.slf4j.LoggerFactory
+import org.springframework.amqp.rabbit.connection.ConnectionFactory
 import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -25,6 +28,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.scheduling.annotation.EnableScheduling
+import org.springframework.scheduling.annotation.SchedulingConfigurer
 import org.springframework.transaction.support.TransactionTemplate
 import software.amazon.awssdk.services.s3.S3Client
 import tools.jackson.databind.json.JsonMapper
@@ -70,8 +74,25 @@ class WiringConfiguration {
 		JdbcOutboxStore(jdbc, transactions, clock)
 
 	@Bean
-	fun outboxPublisher(rabbitTemplate: RabbitTemplate, properties: OutboxProperties): OutboxPublisher =
-		RabbitOutboxPublisher(rabbitTemplate, properties.exchange, properties.confirmTimeout)
+	fun outboxPublisher(outboxRabbitTemplate: RabbitTemplate, properties: OutboxProperties): OutboxPublisher =
+		RabbitOutboxPublisher(outboxRabbitTemplate, properties.exchange, properties.confirmTimeout)
+
+	/**
+	 * O template do outbox é só dele (o do Boot recua quando já existe um). `mandatory` liga a devolução por falta
+	 * de rota; a confirmação correlacionada vem da conexão (`spring.rabbitmq.publisher-confirm-type`). A devolução
+	 * chega a quem publica pelo `CorrelationData`; o callback existe para o Spring AMQP não registrar "Returned
+	 * message but no callback available" a cada mensagem sem rota (o relé já registra a falha).
+	 */
+	@Bean
+	fun outboxRabbitTemplate(connectionFactory: ConnectionFactory): RabbitTemplate = RabbitTemplate(connectionFactory).apply {
+		setMandatory(true)
+		setReturnsCallback { returned ->
+			log.debug("outbox.returned replyCode={} replyText={} routingKey={}", returned.replyCode, returned.replyText, returned.routingKey)
+		}
+	}
+
+	@Bean
+	fun uploadAdmission(upload: UploadProperties) = UploadAdmission(upload.maxInFlightBytes.toBytes())
 
 	@Bean
 	fun uploadVideoUseCase(storage: VideoStorage, videos: VideoRepository, clock: Clock, upload: UploadProperties) =
@@ -86,7 +107,15 @@ class WiringConfiguration {
 	@Bean
 	fun outboxRelay(store: OutboxStore, publisher: OutboxPublisher) = OutboxRelay(store, publisher)
 
+	/** Registra o relé com o intervalo de [OutboxProperties.pollInterval]: a única fonte do valor. */
 	@Bean
 	@ConditionalOnProperty(name = ["app.outbox.enabled"], havingValue = "true", matchIfMissing = true)
-	fun outboxScheduler(relay: OutboxRelay, properties: OutboxProperties) = OutboxScheduler(relay, properties.batchSize)
+	fun outboxSchedulingConfigurer(relay: OutboxRelay, properties: OutboxProperties): SchedulingConfigurer {
+		val scheduler = OutboxScheduler(relay, properties.batchSize)
+		return SchedulingConfigurer { it.addFixedDelayTask(scheduler::poll, properties.pollInterval) }
+	}
+
+	private companion object {
+		val log = LoggerFactory.getLogger(WiringConfiguration::class.java)
+	}
 }

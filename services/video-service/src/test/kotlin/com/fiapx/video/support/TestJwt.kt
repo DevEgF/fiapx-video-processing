@@ -49,7 +49,7 @@ object TestJwt {
 		userId: UUID = UUID.randomUUID(),
 		email: String? = TestData.uniqueEmail(),
 		issuer: String = ISSUER,
-		expiresAt: Instant = Instant.now().plus(Duration.ofHours(1)),
+		expiresAt: Instant? = Instant.now().plus(Duration.ofHours(1)),
 		subject: String? = userId.toString(),
 		signedWithOtherKey: Boolean = false,
 		sameKidAsTrustedKey: Boolean = false,
@@ -57,7 +57,7 @@ object TestJwt {
 		val claims = JWTClaimsSet.Builder()
 			.issuer(issuer)
 			.issueTime(Date.from(Instant.now().minusSeconds(5)))
-			.expirationTime(Date.from(expiresAt))
+		expiresAt?.let { claims.expirationTime(Date.from(it)) }
 		subject?.let { claims.subject(it) }
 		email?.let { claims.claim("email", it) }
 		claims.claim("name", "Pessoa de Teste")

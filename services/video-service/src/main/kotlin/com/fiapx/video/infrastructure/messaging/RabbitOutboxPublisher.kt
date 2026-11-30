@@ -10,15 +10,14 @@ import org.springframework.amqp.core.MessageDeliveryMode
 import org.springframework.amqp.core.MessageProperties
 import org.springframework.amqp.rabbit.connection.CorrelationData
 import org.springframework.amqp.rabbit.core.RabbitTemplate
-import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * Publica uma linha do outbox e espera a confirmação do broker. O [RabbitTemplate] vem configurado com
- * confirmação correlacionada e `mandatory=true`, então:
+ * Publica uma linha do outbox e espera a confirmação do broker. O [RabbitTemplate] é o do outbox (ver
+ * `WiringConfiguration`), com `mandatory=true` e a conexão com confirmação correlacionada, então:
  * - sem a confirmação positiva dentro de [confirmTimeout] (silêncio, nack, conexão que cai), é falha;
  * - mensagem devolvida por falta de rota é falha, mesmo que o broker a confirme em seguida: o Spring AMQP
  *   grava a devolução em [CorrelationData.getReturned] antes de completar a confirmação.
@@ -29,14 +28,6 @@ class RabbitOutboxPublisher(
 	private val exchange: String,
 	private val confirmTimeout: Duration,
 ) : OutboxPublisher {
-
-	init {
-		// A devolução chega a quem publica pelo CorrelationData; o callback existe só para o Spring AMQP não
-		// registrar "Returned message but no callback available" a cada mensagem sem rota (o relé já registra a falha).
-		rabbitTemplate.setReturnsCallback { returned ->
-			log.debug("outbox.returned replyCode={} replyText={} routingKey={}", returned.replyCode, returned.replyText, returned.routingKey)
-		}
-	}
 
 	override fun publish(entry: OutboxEntry) {
 		val message: Message = MessageBuilder.withBody(entry.payload.toByteArray(Charsets.UTF_8))
@@ -70,7 +61,4 @@ class RabbitOutboxPublisher(
 			throw PublishFailedException("interrompido enquanto esperava a confirmação", interrupted)
 		}
 
-	private companion object {
-		val log = LoggerFactory.getLogger(RabbitOutboxPublisher::class.java)
-	}
 }

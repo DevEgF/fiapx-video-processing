@@ -6,9 +6,10 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * Serializa o evento nos campos do contrato (`contracts/events/video.uploaded.json`), um a um e na ordem do
- * exemplo canônico, sem depender da configuração do mapper nem do módulo Kotlin. A data sai em ISO-8601 UTC
- * com milissegundos.
+ * Serializa o evento nos campos do contrato (`contracts/events/video.uploaded.json`), um a um, sem depender da
+ * configuração do mapper nem do módulo Kotlin. A data sai em ISO-8601 UTC com milissegundos. A ordem dos campos
+ * e os espaços do JSON publicado não fazem parte do contrato: o payload é guardado como JSONB e lido de volta
+ * como texto, então o que vai ao broker é a forma que o banco devolve.
  */
 class OutboxEventSerializer(private val jsonMapper: JsonMapper) {
 

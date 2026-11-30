@@ -41,6 +41,11 @@ class JwtAuthenticationTest : IntegrationTest() {
 	}
 
 	@Test
+	fun `a token without exp is 401, because the timestamp validator alone would let it live forever`() {
+		assertUnauthorized(get("/videos", TestJwt.token(expiresAt = null)))
+	}
+
+	@Test
 	fun `a token from another issuer is 401`() {
 		assertUnauthorized(get("/videos", TestJwt.token(issuer = "outro-emissor")))
 	}

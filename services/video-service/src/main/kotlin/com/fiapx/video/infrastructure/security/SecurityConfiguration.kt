@@ -1,8 +1,11 @@
 package com.fiapx.video.infrastructure.security
 
+import com.fiapx.video.application.UploadAdmission
+import com.fiapx.video.infrastructure.UploadProperties
 import com.fiapx.video.presentation.JsonAccessDeniedHandler
 import com.fiapx.video.presentation.JsonAuthenticationEntryPoint
 import com.fiapx.video.presentation.SecurityRejection
+import com.fiapx.video.presentation.UploadAdmissionFilter
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -14,6 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.access.intercept.AuthorizationFilter
 import tools.jackson.databind.json.JsonMapper
 
 /**
@@ -28,7 +32,13 @@ import tools.jackson.databind.json.JsonMapper
 class SecurityConfiguration {
 
 	@Bean
-	fun securityFilterChain(http: HttpSecurity, jsonMapper: JsonMapper, jwtDecoder: JwtDecoder): SecurityFilterChain {
+	fun securityFilterChain(
+		http: HttpSecurity,
+		jsonMapper: JsonMapper,
+		jwtDecoder: JwtDecoder,
+		admission: UploadAdmission,
+		upload: UploadProperties,
+	): SecurityFilterChain {
 		val entryPoint = JsonAuthenticationEntryPoint(jsonMapper, SecurityRejection.UNAUTHORIZED)
 		val accessDenied = JsonAccessDeniedHandler(jsonMapper)
 		http.csrf { it.disable() }
@@ -47,6 +57,9 @@ class SecurityConfiguration {
 			it.authenticationEntryPoint(entryPoint)
 			it.accessDeniedHandler(accessDenied)
 		}
+		// Admissão do envio: depois da autorização (sem token, 401 e nenhuma reserva) e antes de o multipart ser lido.
+		// O filtro não é um bean: um Filter bean seria registrado também fora desta cadeia.
+		http.addFilterAfter(UploadAdmissionFilter(admission, upload.maxRequestBytes(), jsonMapper), AuthorizationFilter::class.java)
 		return http.build()
 	}
 

@@ -15,10 +15,11 @@ class JwtClaimsValidator : OAuth2TokenValidator<Jwt> {
 	override fun validate(token: Jwt): OAuth2TokenValidatorResult {
 		val subjectIsUuid = token.subject?.let { runCatching { UUID.fromString(it) }.isSuccess } == true
 		val hasEmail = !token.getClaimAsString("email").isNullOrBlank()
-		return if (subjectIsUuid && hasEmail) OAuth2TokenValidatorResult.success() else OAuth2TokenValidatorResult.failure(INVALID_CLAIMS)
+		val hasExpiry = token.expiresAt != null
+		return if (subjectIsUuid && hasEmail && hasExpiry) OAuth2TokenValidatorResult.success() else OAuth2TokenValidatorResult.failure(INVALID_CLAIMS)
 	}
 
 	private companion object {
-		val INVALID_CLAIMS = OAuth2Error("invalid_token", "O token precisa de sub (UUID) e email.", null)
+		val INVALID_CLAIMS = OAuth2Error("invalid_token", "O token precisa de sub (UUID), email e exp.", null)
 	}
 }

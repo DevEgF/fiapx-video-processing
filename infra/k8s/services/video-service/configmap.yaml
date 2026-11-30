@@ -21,3 +21,5 @@ data:
   # Chaves públicas do JWT: o JWKS do auth-service.
   APP_AUTH_JWKS_URI: "http://auth-service:8080/.well-known/jwks.json"
   APP_UPLOAD_MAX_SIZE: "200MB"
+  # Orçamento de bytes de envios em andamento por réplica: tem de caber no emptyDir de /tmp (1Gi) do Deployment.
+  APP_UPLOAD_MAX_IN_FLIGHT_BYTES: "800MB"

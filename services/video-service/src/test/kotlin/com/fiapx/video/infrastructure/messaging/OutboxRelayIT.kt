@@ -7,6 +7,7 @@ import com.fiapx.video.domain.OutboxStore
 import com.fiapx.video.support.IntegrationTest
 import com.fiapx.video.support.LogCapture
 import com.fiapx.video.support.RepositoryRoot
+import com.fiapx.video.support.TestJwt
 import com.fiapx.video.support.TestInfrastructure
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -142,6 +143,28 @@ class OutboxRelayIT : IntegrationTest() {
 		val messages = rabbitAdmin.awaitMessages(QUEUE, 1)
 		assertEquals(1, messages.size)
 		assertEquals(id.toString(), messages.single()["properties"]["message_id"].stringValue())
+	}
+
+	@Test
+	fun `an upload made while RabbitMQ is down is accepted with 202, and its event leaves once the broker is back`() {
+		val token = TestJwt.token()
+
+		val response = rabbitAdmin.withBrokerDown { upload(token, "aula.mp4", ByteArray(2048) { 1 }) }
+
+		assertEquals(202, response.statusCode(), response.body())
+		val videoId = bodyOf(response)["id"].stringValue()
+		assertEquals(1, pendingCount(), "o evento do envio está pendente no outbox")
+		var published = 0
+		val deadline = System.currentTimeMillis() + 60_000
+		while (published == 0 && System.currentTimeMillis() < deadline) {
+			published = LogCapture.capturing(OutboxRelay::class.java.name) { relay.publishPending() }
+			if (published == 0) Thread.sleep(500)
+		}
+		assertEquals(1, published)
+		val messages = rabbitAdmin.awaitMessages(QUEUE, 1)
+		assertEquals(1, messages.size)
+		assertEquals(videoId, json.readTree(messages.single()["payload"].stringValue())["videoId"].stringValue())
+		assertEquals(0, pendingCount())
 	}
 
 	@Test

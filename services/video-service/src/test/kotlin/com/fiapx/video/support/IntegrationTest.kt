@@ -70,6 +70,20 @@ abstract class IntegrationTest {
 		)
 	}
 
+	/** Envio multipart em pedaços (`Transfer-Encoding: chunked`, sem `Content-Length`), em HTTP/1.1. */
+	protected fun uploadChunked(token: String?, filename: String, content: ByteArray): HttpResponse<String> {
+		val boundary = "----fiapx-${UUID.randomUUID()}"
+		val body = "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\n\r\n".toByteArray() +
+			content + "\r\n--$boundary--\r\n".toByteArray()
+		val client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
+		val request = HttpRequest.newBuilder(uri("/videos"))
+			.header("Content-Type", "multipart/form-data; boundary=$boundary")
+			.apply { token?.let { header("Authorization", "Bearer $it") } }
+			.POST(HttpRequest.BodyPublishers.ofInputStream { body.inputStream() })
+			.build()
+		return client.send(request, HttpResponse.BodyHandlers.ofString())
+	}
+
 	protected fun bodyOf(response: HttpResponse<String>): JsonNode = json.readTree(response.body())
 
 	protected fun uri(path: String): URI = URI.create("http://localhost:$port$path")

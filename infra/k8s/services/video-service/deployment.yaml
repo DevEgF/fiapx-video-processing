@@ -107,7 +107,9 @@ spec:
               mountPath: /tmp
       volumes:
         # Raiz somente leitura: o Tomcat e o multipart escrevem só em /tmp. O multipart grava o arquivo em
-        # disco antes de enviá-lo ao S3, por isso o limite de 1Gi (o maior envio aceito é de 200 MB).
+        # disco antes de enviá-lo ao S3, por isso o limite de 1Gi. O orçamento de envios em andamento por réplica
+        # (APP_UPLOAD_MAX_IN_FLIGHT_BYTES, no ConfigMap) precisa caber aqui: o filtro de admissão recusa com 503
+        # o que passar dele, em vez de deixar o kubelet expulsar o pod.
         - name: tmp
           emptyDir:
             sizeLimit: 1Gi
