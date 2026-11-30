@@ -1,0 +1,23 @@
+# Configuração não sensível do processing-worker. As credenciais vêm dos Secrets rabbitmq-credentials e
+# storage-credentials (criados por infra/local/secrets.sh), só por secretKeyRef no Deployment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: processing-worker-config
+  labels:
+    app.kubernetes.io/name: processing-worker
+data:
+  SERVER_PORT: "8080"
+  SPRING_RABBITMQ_HOST: "rabbitmq"
+  SPRING_RABBITMQ_PORT: "5672"
+  SPRING_RABBITMQ_USERNAME: "fiapx"
+  APP_STORAGE_ENDPOINT: "http://storage:8333"
+  APP_STORAGE_REGION: "us-east-1"
+  APP_STORAGE_BUCKET: "fiapx-videos"
+  # Dois processamentos ao mesmo tempo por pod (a escala de pods vem do KEDA).
+  APP_WORKER_CONCURRENCY: "2"
+  # Pasta de trabalho de cada processamento: o emptyDir "work" do Deployment (limite de 4Gi).
+  APP_WORKER_WORK_DIR: "/work"
+  # O ffmpeg roda fora do heap, dentro do limite de memória do contêiner: o heap da JVM fica com menos da metade,
+  # o resto é do ffmpeg (um por processamento).
+  JAVA_OPTS: "-XX:MaxRAMPercentage=40.0 -XX:+UseContainerSupport"
