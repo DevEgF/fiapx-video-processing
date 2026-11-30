@@ -1,24 +1,41 @@
 package com.fiapx.auth
 
+import com.fiapx.auth.support.IntegrationTest
 import org.junit.jupiter.api.Test
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.web.server.LocalServerPort
-import org.springframework.web.client.RestClient
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.health.actuate.endpoint.CompositeHealthDescriptor
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ApplicationSmokeTest(@LocalServerPort private val port: Int) {
+class ApplicationSmokeTest : IntegrationTest() {
+
+	@Autowired
+	private lateinit var healthEndpoint: HealthEndpoint
 
 	@Test
 	fun `health endpoint reports UP`() {
-		val response = RestClient.create("http://localhost:$port")
-			.get()
-			.uri("/actuator/health")
-			.retrieve()
-			.toEntity(String::class.java)
+		val response = get("/actuator/health")
 
-		assertEquals(200, response.statusCode.value())
-		assertTrue(response.body!!.contains("\"status\":\"UP\""))
+		assertEquals(200, response.statusCode())
+		assertEquals("UP", bodyOf(response)["status"].stringValue())
+	}
+
+	@Test
+	fun `liveness and readiness groups used by the probes report UP`() {
+		for (group in listOf("liveness", "readiness")) {
+			val response = get("/actuator/health/$group")
+
+			assertEquals(200, response.statusCode(), group)
+			assertEquals("UP", bodyOf(response)["status"].stringValue(), group)
+		}
+	}
+
+	@Test
+	fun `readiness depends on the database`() {
+		val readiness = healthEndpoint.healthForPath("readiness") as CompositeHealthDescriptor
+		val components = readiness.components.orEmpty().keys
+
+		assertTrue("db" in components, "componentes: $components")
 	}
 }

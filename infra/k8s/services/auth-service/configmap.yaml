@@ -1,0 +1,16 @@
+# Configuração não sensível do auth-service. A senha do banco vem do Secret postgres-credentials e o
+# par RSA do Secret jwt-keys (montado em /etc/fiapx/jwt); os dois são criados por infra/local/secrets.sh.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-service-config
+  labels:
+    app.kubernetes.io/name: auth-service
+data:
+  SERVER_PORT: "8080"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/auth"
+  SPRING_DATASOURCE_USERNAME: "auth"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  # Arquivos do Secret jwt-keys; sem eles a aplicação não sobe.
+  APP_JWT_PRIVATE_KEY_LOCATION: "file:/etc/fiapx/jwt/private.pem"
+  APP_JWT_PUBLIC_KEY_LOCATION: "file:/etc/fiapx/jwt/public.pem"
