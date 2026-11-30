@@ -24,8 +24,9 @@ spec:
         app.kubernetes.io/component: application
     spec:
       automountServiceAccountToken: false
-      # Tempo para o contêiner de escuta terminar o que está em andamento antes do encerramento forçado; a mensagem
-      # que ficar sem confirmação volta à fila de qualquer forma.
+      # Tempo para o contêiner de escuta terminar o que está em andamento antes do encerramento forçado. Tem de ser MAIOR
+      # que APP_WORKER_SHUTDOWN_TIMEOUT do ConfigMap (50s), que é quanto o worker espera o vídeo em andamento; a mensagem
+      # que ficar sem confirmação volta à fila de qualquer forma, mas gasta uma das 3 entregas.
       terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true

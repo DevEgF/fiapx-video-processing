@@ -16,6 +16,11 @@ data:
   APP_STORAGE_BUCKET: "fiapx-videos"
   # Dois processamentos ao mesmo tempo por pod (a escala de pods vem do KEDA).
   APP_WORKER_CONCURRENCY: "2"
+  # Tempo que o worker espera, ao receber SIGTERM, o vídeo em andamento terminar antes de devolvê-lo à fila. Tem de ser
+  # MENOR que o terminationGracePeriodSeconds do Deployment (60): senão o kubelet mata o pod no meio da espera.
+  APP_WORKER_SHUTDOWN_TIMEOUT: "50s"
+  # Threads de decodificação de cada ffmpeg: o limite de CPU do pod (o ffmpeg enxerga os núcleos do nó).
+  APP_WORKER_FFMPEG_THREADS: "2"
   # Pasta de trabalho de cada processamento: o emptyDir "work" do Deployment (limite de 4Gi).
   APP_WORKER_WORK_DIR: "/work"
   # O ffmpeg roda fora do heap, dentro do limite de memória do contêiner: o heap da JVM fica com menos da metade,

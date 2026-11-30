@@ -37,11 +37,17 @@ class WorkerFlowIT : IntegrationTest() {
 	@Autowired
 	private lateinit var hooks: WorkerHooks
 
+	@Autowired
+	private lateinit var registry: org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry
+
 	private val rabbit get() = TestInfrastructure.rabbit
 	private val json = JsonMapper.builder().build()
 
 	/** Registros do worker, do Spring AMQP e do cliente RabbitMQ: esperados ou não, nenhum vai para a saída dos testes. */
 	private lateinit var logs: LogCapture
+
+	/** O que o teste mudou e precisa desfazer no fim, mesmo quando a asserção falha. */
+	private val undo = mutableListOf<() -> Unit>()
 
 	@BeforeEach
 	fun cleanState() {
@@ -53,6 +59,8 @@ class WorkerFlowIT : IntegrationTest() {
 	@AfterEach
 	fun releaseLogs() {
 		hooks.beforeExtract = null
+		undo.forEach { it() }
+		undo.clear()
 		logs.close()
 	}
 
@@ -238,6 +246,8 @@ class WorkerFlowIT : IntegrationTest() {
 		val entered = CountDownLatch(1)
 		val release = CountDownLatch(1)
 		val first = java.util.concurrent.atomic.AtomicBoolean(true)
+		// O "worker morto" é solto no fim de qualquer jeito: preso, ele deixaria a pasta dele para o teste seguinte.
+		undo += { release.countDown() }
 		hooks.beforeExtract = {
 			if (first.getAndSet(false)) {
 				entered.countDown()
@@ -256,6 +266,18 @@ class WorkerFlowIT : IntegrationTest() {
 		val messages = rabbit.awaitMessages(STATUS, 3)
 		assertTrue(messages.any { it.routingKey() == "video.processing.completed" }, messages.map { it.routingKey() }.toString())
 		assertEquals(2, messages.count { it.routingKey() == "video.processing.started" })
+		// Segunda entrega, a primeira abandonada com a conexão fechada.
+		assertEquals(2, hooks.extractions.get())
+		// O broker conta a entrega abandonada pela queda da conexão (medido em RabbitMQ 4.2.9), então um vídeo que mata o
+		// worker toda vez não reentrega para sempre. A contagem exata não é garantida: com 2 consumidores na mesma
+		// conexão, a quorum queue às vezes devolve a mensagem, a entrega ao segundo canal ainda não removido e a devolve
+		// de novo (contagem 2 para uma só mensagem abandonada). Garantido: a primeira entrega é 0 e a segunda, a única
+		// recebida depois da queda, é de pelo menos 1; se a entrega abandonada não fosse contada, seria 0 e falharia.
+		val deliveries = logs.events.map { it.formattedMessage }.filter { it.startsWith("processing.received") }
+			.map { it.substringAfterLast("deliveryCount=").toInt() }
+		assertEquals(2, deliveries.size, deliveries.toString())
+		assertEquals(0, deliveries[0])
+		assertTrue(deliveries[1] in 1..2, "a entrega abandonada não foi contada: $deliveries")
 		assertEquals(emptyList(), rabbit.drain(DLQ))
 		release.countDown()
 		assertTrue(rabbit.awaitEmpty(PROCESS, 60_000))
@@ -263,8 +285,44 @@ class WorkerFlowIT : IntegrationTest() {
 		assertEquals(1, outputCount(event.videoId))
 	}
 
+	@Test
+	fun `stopping the listener waits for the job in flight, which completes and is acknowledged instead of redelivered`() {
+		val event = givenVideo()
+		val entered = CountDownLatch(1)
+		val first = java.util.concurrent.atomic.AtomicBoolean(true)
+		// Mais que os 5 s padrão do Spring AMQP: sem a espera configurada a mensagem seria abandonada e reentregue.
+		hooks.beforeExtract = {
+			if (first.getAndSet(false)) {
+				entered.countDown()
+				Thread.sleep(8_000)
+			}
+		}
+
+		publish(event)
+		assertTrue(entered.await(60, TimeUnit.SECONDS))
+		try {
+			val stopper = Thread { registry.listenerContainers.forEach { it.stop() } }.also { it.start() }
+			stopper.join(60_000)
+			assertFalse(stopper.isAlive, "o contêiner não terminou de parar")
+		} finally {
+			registry.listenerContainers.forEach { it.start() }
+		}
+
+		val messages = rabbit.awaitMessages(STATUS, 2)
+		assertEquals(listOf("video.processing.started", "video.processing.completed"), messages.map { it.routingKey() })
+		assertEquals(1, hooks.extractions.get(), "a mensagem não foi reentregue")
+		assertTrue(rabbit.awaitEmpty(PROCESS))
+		assertEquals(emptyList(), rabbit.drain(DLQ))
+		assertEquals(1, outputCount(event.videoId))
+	}
+
+	@Test
+	fun `a working folder left by a killed run was removed when the worker started`() {
+		assertFalse(Files.exists(staleFolder), "a pasta abandonada continua lá")
+	}
+
 	private fun assertWorkDirEmpty() {
-		// A pasta é apagada em `finally`, depois do ack da mensagem; dá um instante para a última pasta sumir.
+		// A pasta é apagada em `finally`, antes de o método do ouvinte retornar; mas o teste pode chegar aqui antes disso.
 		val deadline = System.nanoTime() + 10_000_000_000L
 		while (System.nanoTime() < deadline && Files.list(workDir).use { it.count() } > 0) Thread.sleep(100)
 		assertFalse(Files.list(workDir).use { it.findAny().isPresent }, "pasta de trabalho sobrou")

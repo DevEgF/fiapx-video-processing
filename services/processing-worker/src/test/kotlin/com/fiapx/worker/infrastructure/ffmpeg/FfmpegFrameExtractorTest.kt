@@ -2,6 +2,7 @@ package com.fiapx.worker.infrastructure.ffmpeg
 
 import com.fiapx.worker.domain.InvalidVideoException
 import com.fiapx.worker.domain.ProcessingTimeoutException
+import com.fiapx.worker.domain.RetryableProcessingException
 import com.fiapx.worker.support.LogCapture
 import com.fiapx.worker.support.TestVideos
 import org.junit.jupiter.api.AfterEach
@@ -113,8 +114,82 @@ class FfmpegFrameExtractorTest {
 		assertThrows<InvalidVideoException> { FfmpegFrameExtractor(binary, Duration.ofSeconds(30)).extract(video, outputDir) }
 
 		assertEquals(
-			listOf("-nostdin", "-hide_banner", "-loglevel", "error", "-i", video.toString(), "-vf", "fps=1", "-y", "$outputDir/frame_%04d.png"),
+			listOf(
+				"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2",
+				"-i", video.toString(), "-vf", "fps=1", "-y", "$outputDir/frame_%04d.png",
+			),
 			Files.readAllLines(dir.resolve("args.txt")),
+		)
+	}
+
+	@Test
+	fun `the thread count is configurable and goes right before the input`() {
+		val binary = script("args.sh", """printf '%s\n' "${'$'}@" > "${dir}/args.txt"; exit 0""")
+		val video = Files.writeString(dir.resolve("entrada.mp4"), "x")
+
+		assertThrows<InvalidVideoException> { FfmpegFrameExtractor(binary, Duration.ofSeconds(30), threads = 4).extract(video, outputDir) }
+
+		val args = Files.readAllLines(dir.resolve("args.txt"))
+		assertEquals(listOf("-threads", "4", "-i"), args.subList(4, 7))
+	}
+
+	@Test
+	fun `fewer than one thread is refused`() {
+		assertThrows<IllegalArgumentException> { FfmpegFrameExtractor(threads = 0) }
+	}
+
+	@Test
+	fun `a process killed by a signal is retryable, not an invalid video`() {
+		for (code in listOf(137, 143, 139, 134, 129, 159)) {
+			val binary = script("morto$code.sh", "exit $code")
+			val video = Files.writeString(dir.resolve("qualquer.mp4"), "x")
+
+			assertThrows<RetryableProcessingException>("código $code") {
+				FfmpegFrameExtractor(binary, Duration.ofSeconds(30)).extract(video, outputDir)
+			}
+		}
+	}
+
+	@Test
+	fun `ordinary error exits, also above 128 like the 183 ffmpeg gives for invalid data, are invalid videos`() {
+		for (code in listOf(1, 127, 128, 160, 183, 255)) {
+			val binary = script("erro$code.sh", "exit $code")
+			val video = Files.writeString(dir.resolve("qualquer.mp4"), "x")
+
+			assertThrows<InvalidVideoException>("código $code") { FfmpegFrameExtractor(binary, Duration.ofSeconds(30)).extract(video, outputDir) }
+		}
+	}
+
+	@Test
+	fun `frames are ordered by number, also past 9999 frames`() {
+		val binary = script(
+			"muitos.sh",
+			"""for a; do last=${'$'}a; done; d=${'$'}(dirname "${'$'}last"); for n in 10000 1001 9999 10001 1002; do echo x > "${'$'}d/frame_${'$'}n.png"; done""",
+		)
+		val video = Files.writeString(dir.resolve("qualquer.mp4"), "x")
+
+		val frames = FfmpegFrameExtractor(binary, Duration.ofSeconds(30)).extract(video, outputDir)
+
+		assertEquals(
+			listOf("frame_1001.png", "frame_1002.png", "frame_9999.png", "frame_10000.png", "frame_10001.png"),
+			frames.map { it.fileName.toString() },
+		)
+	}
+
+	@Test
+	fun `an absurdly long frame index sorts last and does not throw`() {
+		val huge = "1".repeat(25)
+		val binary = script(
+			"enorme.sh",
+			"""for a; do last=${'$'}a; done; d=${'$'}(dirname "${'$'}last"); for n in 0002 $huge 0001 10001; do echo x > "${'$'}d/frame_${'$'}n.png"; done""",
+		)
+		val video = Files.writeString(dir.resolve("qualquer.mp4"), "x")
+
+		val frames = FfmpegFrameExtractor(binary, Duration.ofSeconds(30)).extract(video, outputDir)
+
+		assertEquals(
+			listOf("frame_0001.png", "frame_0002.png", "frame_10001.png", "frame_$huge.png"),
+			frames.map { it.fileName.toString() },
 		)
 	}
 
