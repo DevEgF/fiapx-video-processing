@@ -42,6 +42,10 @@ class JwtKeyConfiguration {
 		check(privateKey.modulus == publicKey.modulus) {
 			"A chave pública e a chave privada do JWT não formam um par ($PUBLIC_KEY_PROPERTY, $PRIVATE_KEY_PROPERTY)."
 		}
+		// O Nimbus recusa assinar RS256 com menos de 2048 bits: falhar aqui, e não no primeiro login.
+		check(publicKey.modulus.bitLength() >= MINIMUM_KEY_SIZE) {
+			"A chave RSA do JWT tem ${publicKey.modulus.bitLength()} bits; o mínimo é $MINIMUM_KEY_SIZE bits."
+		}
 		return RSAKey.Builder(publicKey)
 			.privateKey(privateKey)
 			.keyUse(KeyUse.SIGNATURE)
@@ -55,7 +59,7 @@ class JwtKeyConfiguration {
 			"{}=true: par RSA gerado em memória. Os tokens deixam de valer a cada reinício; use só em desenvolvimento e testes.",
 			EPHEMERAL_KEY_PROPERTY,
 		)
-		return RSAKeyGenerator(EPHEMERAL_KEY_SIZE)
+		return RSAKeyGenerator(MINIMUM_KEY_SIZE)
 			.keyUse(KeyUse.SIGNATURE)
 			.algorithm(JWSAlgorithm.RS256)
 			.keyIDFromThumbprint(true)
@@ -66,7 +70,7 @@ class JwtKeyConfiguration {
 		const val PRIVATE_KEY_PROPERTY = "app.jwt.private-key-location"
 		const val PUBLIC_KEY_PROPERTY = "app.jwt.public-key-location"
 		const val EPHEMERAL_KEY_PROPERTY = "app.jwt.ephemeral-key"
-		const val EPHEMERAL_KEY_SIZE = 2048
+		const val MINIMUM_KEY_SIZE = 2048
 		val log = LoggerFactory.getLogger(JwtKeyConfiguration::class.java)
 	}
 }

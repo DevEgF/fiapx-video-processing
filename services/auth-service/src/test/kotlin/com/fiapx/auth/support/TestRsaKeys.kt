@@ -14,7 +14,7 @@ object TestRsaKeys {
 
 	data class PemFiles(val privateKey: Path, val publicKey: Path)
 
-	fun generateKeyPair(): KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.genKeyPair()
+	fun generateKeyPair(bits: Int = 2048): KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(bits) }.genKeyPair()
 
 	fun writePemFiles(keyPair: KeyPair = generateKeyPair()): PemFiles {
 		val directory = Files.createTempDirectory("fiapx-jwt-")
