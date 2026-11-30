@@ -42,6 +42,8 @@ kotlin {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	// Os testes leem os artefatos canônicos do repositório (definições do RabbitMQ, contratos de evento).
+	systemProperty("fiapx.repo-root", rootProject.projectDir.absolutePath)
 	finalizedBy(tasks.jacocoTestReport)
 }
 

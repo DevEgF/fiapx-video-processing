@@ -1,0 +1,121 @@
+package com.fiapx.video.infrastructure
+
+import com.fiapx.video.application.GetVideoUseCase
+import com.fiapx.video.application.ListVideosUseCase
+import com.fiapx.video.application.OutboxRelay
+import com.fiapx.video.application.UploadAdmission
+import com.fiapx.video.application.UploadVideoUseCase
+import com.fiapx.video.domain.OutboxPublisher
+import com.fiapx.video.domain.OutboxStore
+import com.fiapx.video.domain.VideoRepository
+import com.fiapx.video.domain.VideoStorage
+import com.fiapx.video.infrastructure.messaging.OutboxEventSerializer
+import com.fiapx.video.infrastructure.messaging.OutboxProperties
+import com.fiapx.video.infrastructure.messaging.OutboxScheduler
+import com.fiapx.video.infrastructure.messaging.RabbitOutboxPublisher
+import com.fiapx.video.infrastructure.persistence.JdbcOutboxStore
+import com.fiapx.video.infrastructure.persistence.JdbcVideoRepository
+import com.fiapx.video.infrastructure.security.AuthProperties
+import com.fiapx.video.infrastructure.storage.S3Clients
+import com.fiapx.video.infrastructure.storage.S3VideoStorage
+import com.fiapx.video.infrastructure.storage.StorageProperties
+import org.slf4j.LoggerFactory
+import org.springframework.amqp.rabbit.connection.ConnectionFactory
+import org.springframework.amqp.rabbit.core.RabbitTemplate
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.scheduling.annotation.EnableScheduling
+import org.springframework.scheduling.annotation.SchedulingConfigurer
+import org.springframework.transaction.support.TransactionTemplate
+import software.amazon.awssdk.services.s3.S3Client
+import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
+
+/**
+ * Liga cada porta do domínio ao seu adaptador e monta os casos de uso, tudo como `@Bean`, num só
+ * lugar. Domínio, aplicação e adaptadores não têm anotação de componente do Spring; anotação fica só
+ * no que é do próprio Spring (controllers, `@RestControllerAdvice`, `@ConfigurationProperties`,
+ * configurações).
+ *
+ * O serviço não declara exchanges, filas nem bindings: a topologia do RabbitMQ é da infraestrutura.
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableScheduling
+@EnableConfigurationProperties(
+	StorageProperties::class,
+	AuthProperties::class,
+	OutboxProperties::class,
+	UploadProperties::class,
+)
+class WiringConfiguration {
+
+	@Bean
+	fun clock(): Clock = Clock.systemUTC()
+
+	// destroyMethod padrão ("(inferred)") fecha o cliente S3 ao encerrar o contexto.
+	@Bean
+	fun s3Client(properties: StorageProperties): S3Client = S3Clients.create(properties)
+
+	@Bean
+	fun videoStorage(s3Client: S3Client, properties: StorageProperties): VideoStorage = S3VideoStorage(s3Client, properties.bucket)
+
+	@Bean
+	fun outboxEventSerializer(jsonMapper: JsonMapper) = OutboxEventSerializer(jsonMapper)
+
+	@Bean
+	fun videoRepository(jdbc: JdbcClient, transactions: TransactionTemplate, serializer: OutboxEventSerializer): VideoRepository =
+		JdbcVideoRepository(jdbc, transactions, serializer)
+
+	@Bean
+	fun outboxStore(jdbc: JdbcClient, transactions: TransactionTemplate, clock: Clock): OutboxStore =
+		JdbcOutboxStore(jdbc, transactions, clock)
+
+	@Bean
+	fun outboxPublisher(outboxRabbitTemplate: RabbitTemplate, properties: OutboxProperties): OutboxPublisher =
+		RabbitOutboxPublisher(outboxRabbitTemplate, properties.exchange, properties.confirmTimeout)
+
+	/**
+	 * O template do outbox é só dele (o do Boot recua quando já existe um). `mandatory` liga a devolução por falta
+	 * de rota; a confirmação correlacionada vem da conexão (`spring.rabbitmq.publisher-confirm-type`). A devolução
+	 * chega a quem publica pelo `CorrelationData`; o callback existe para o Spring AMQP não registrar "Returned
+	 * message but no callback available" a cada mensagem sem rota (o relé já registra a falha).
+	 */
+	@Bean
+	fun outboxRabbitTemplate(connectionFactory: ConnectionFactory): RabbitTemplate = RabbitTemplate(connectionFactory).apply {
+		setMandatory(true)
+		setReturnsCallback { returned ->
+			log.debug("outbox.returned replyCode={} replyText={} routingKey={}", returned.replyCode, returned.replyText, returned.routingKey)
+		}
+	}
+
+	@Bean
+	fun uploadAdmission(upload: UploadProperties) = UploadAdmission(upload.maxInFlightBytes.toBytes())
+
+	@Bean
+	fun uploadVideoUseCase(storage: VideoStorage, videos: VideoRepository, clock: Clock, upload: UploadProperties) =
+		UploadVideoUseCase(storage, videos, clock, upload.maxSize.toBytes())
+
+	@Bean
+	fun listVideosUseCase(videos: VideoRepository) = ListVideosUseCase(videos)
+
+	@Bean
+	fun getVideoUseCase(videos: VideoRepository) = GetVideoUseCase(videos)
+
+	@Bean
+	fun outboxRelay(store: OutboxStore, publisher: OutboxPublisher) = OutboxRelay(store, publisher)
+
+	/** Registra o relé com o intervalo de [OutboxProperties.pollInterval]: a única fonte do valor. */
+	@Bean
+	@ConditionalOnProperty(name = ["app.outbox.enabled"], havingValue = "true", matchIfMissing = true)
+	fun outboxSchedulingConfigurer(relay: OutboxRelay, properties: OutboxProperties): SchedulingConfigurer {
+		val scheduler = OutboxScheduler(relay, properties.batchSize)
+		return SchedulingConfigurer { it.addFixedDelayTask(scheduler::poll, properties.pollInterval) }
+	}
+
+	private companion object {
+		val log = LoggerFactory.getLogger(WiringConfiguration::class.java)
+	}
+}
