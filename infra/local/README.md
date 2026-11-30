@@ -64,9 +64,22 @@ primeira subida do volume.
 
 ## Mensageria
 
-A topologia está em `infra/k8s/base/rabbitmq/definitions.json` (só exchanges, filas e bindings; sem
+A topologia está em `infra/k8s/base/rabbitmq/definitions.json` (exchanges, filas, bindings e a policy abaixo; sem
 usuários) e é importada pelo `up.sh` com `rabbitmqctl import_definitions`. Os serviços não declaram filas.
 Todas as filas são quorum e duráveis; o exchange `fiapx.video` é topic e `fiapx.video.dlx` é direct.
+
+### Policy: filas de eventos sem limite de entregas
+
+`video.status` e `video.process.dlq` não têm `x-delivery-limit`, e o padrão do RabbitMQ 4.2 para filas quorum é 20
+devoluções (21 entregas); depois disso, sem exchange de mensagens mortas, o broker **descarta** a mensagem. Essas filas
+carregam o estado final de cada vídeo (`completed`, `failed`) e as mensagens mortas; perdê-las numa queda longa do banco
+deixaria o vídeo preso para sempre. Por isso o `definitions.json` tem a policy `eventos-sem-limite-de-entregas`
+(`^video\.(status|process\.dlq)$`, só filas quorum, `{"delivery-limit": -1}`: sem limite). É policy, e não argumento de
+fila, porque mudar argumento exigiria apagar e recriar as filas; a importação do `up.sh` é aditiva e a aplica num cluster que
+já existe. As outras três filas mantêm o `x-delivery-limit: 2` e a regra das 3 entregas (a policy não casa com elas).
+Mensagem inválida não fica em laço: o consumidor a rejeita sem devolvê-la à fila (`AmqpRejectAndDontRequeueException`) e só
+falha transitória do banco devolve a mensagem, depois de tentativas locais.
+`verify.sh` confere a policy efetiva nas duas filas (e a ausência nas outras três).
 
 ### Limite de entregas: experimento
 

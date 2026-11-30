@@ -49,7 +49,7 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 	 * fora da saída dos testes.
 	 */
 	fun <T> withBrokerDown(block: () -> T): T =
-		LogCapture.capturing("com.rabbitmq.client.impl.ForgivingExceptionHandler", "org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer") {
+		LogCapture.capturing("com.rabbitmq.client.impl.ForgivingExceptionHandler", "org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer") { logs ->
 			stopBroker()
 			try {
 				block()
@@ -57,7 +57,12 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 				startBroker()
 				// Os consumidores do serviço reconectam por conta própria (a cada 5 s); os avisos dessa recuperação ainda
 				// fazem parte da queda, então a captura só fecha quando eles voltaram.
-				awaitConsumers("video.status" to 2, "video.process.dlq" to 1)
+				try {
+					awaitConsumers("video.status" to 2, "video.process.dlq" to 1)
+				} catch (failure: IllegalStateException) {
+					// Para diagnosticar: o que os contêineres registraram enquanto o broker voltava.
+					throw IllegalStateException("${failure.message}; registros dos contêineres: ${logs.events.map { it.level.toString() + " " + it.formattedMessage }.distinct()}", failure)
+				}
 			}
 		}
 
@@ -65,7 +70,8 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 	private fun awaitConsumers(vararg queues: Pair<String, Int>, timeoutMillis: Long = 60_000) {
 		val deadline = System.currentTimeMillis() + timeoutMillis
 		for ((queue, expected) in queues) {
-			while (System.currentTimeMillis() < deadline) {
+			var reached = false
+			while (!reached && System.currentTimeMillis() < deadline) {
 				val consumers = try {
 					queueInfo(queue).consumerCount
 				} catch (_: IOException) {
@@ -73,10 +79,19 @@ class RabbitContainer : RabbitMQContainer(DockerImageName.parse("rabbitmq:4.2.9-
 				} catch (_: com.rabbitmq.client.ShutdownSignalException) {
 					0
 				}
-				if (consumers >= expected) break
-				Thread.sleep(250)
+				reached = consumers >= expected
+				if (!reached) Thread.sleep(250)
 			}
+			check(reached) { "os consumidores de $queue não voltaram em ${timeoutMillis / 1000} s (esperava $expected)" }
 		}
+	}
+
+	/** A policy efetiva da fila (`effective_policy_definition` da API de management); `null` se nenhuma casa. */
+	fun effectivePolicy(queue: String): JsonNode? {
+		val response = request("GET", "/api/queues/%2F/$queue", null)
+		check(response.statusCode() == 200) { "consulta de $queue falhou: ${response.statusCode()}" }
+		val definition = json.readTree(response.body())["effective_policy_definition"]
+		return definition?.takeIf { it.isObject && it.size() > 0 }
 	}
 
 	fun purge(queue: String) {

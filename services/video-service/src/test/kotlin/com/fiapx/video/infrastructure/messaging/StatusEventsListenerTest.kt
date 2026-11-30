@@ -223,6 +223,23 @@ class StatusEventsListenerTest : IntegrationTest() {
 	}
 
 	@Test
+	fun `a long database outage never costs the event, even past 21 returns to the queue`() {
+		val video = seed()
+		// 25 ciclos de 5 tentativas locais e volta à fila: bem além das 21 entregas do limite padrão de uma fila quorum.
+		TestHooks.transitionFailures.set(5 * 25 + 2)
+
+		LogCapture.capturing(listenerLogger, retryLogger) {
+			completed(video)
+			Eventually.await("o evento deveria ser aplicado quando a falha acabasse", timeoutMillis = 120_000) {
+				stored(video).status == VideoStatus.COMPLETED
+			}
+		}
+
+		assertTrue(TestHooks.transitionCalls.get() > 5 * 22)
+		assertEquals(3, stored(video).frameCount)
+	}
+
+	@Test
 	fun `a failure that is not transient rejects the message instead of looping it`() {
 		val video = seed()
 		TestHooks.transitionFailure.set { IllegalStateException("defeito inesperado") }

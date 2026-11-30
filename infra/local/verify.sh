@@ -130,7 +130,8 @@ check_databases() {
   return 0
 }
 
-# 2. As cinco filas existem e são quorum.
+# 2. As cinco filas existem e são quorum; as duas filas de eventos do video-service (video.status e video.process.dlq)
+# têm a policy de entregas ilimitadas (delivery-limit -1) e as outras três não têm policy (mantêm o x-delivery-limit delas).
 check_queues() {
   local out q
   out="$("${KUBECTL[@]}" exec rabbitmq-0 -c rabbitmq -- rabbitmqctl -q list_queues name type 2>&1 | grep -v '^name')" \
@@ -138,6 +139,17 @@ check_queues() {
   [ "$(printf '%s\n' "$out" | grep -c .)" = "5" ] || { DETAIL="esperava 5 filas, veio: $(printf '%s' "$out" | tr '\n' ';')"; return 1; }
   for q in $QUEUES; do
     printf '%s\n' "$out" | grep -Eq "^${q}[[:space:]]+quorum$" || { DETAIL="fila $q ausente ou não é quorum"; return 1; }
+  done
+  local policies
+  policies="$("${KUBECTL[@]}" exec rabbitmq-0 -c rabbitmq -- rabbitmqctl -q list_queues name policy effective_policy_definition 2>&1)" \
+    || { DETAIL="rabbitmqctl list_queues (policy) falhou"; return 1; }
+  for q in video.status video.process.dlq; do
+    printf '%s\n' "$policies" | grep -E "^${q}[[:space:]]" | grep -Eq 'delivery-limit[^-0-9]*-1' \
+      || { DETAIL="fila $q sem a policy delivery-limit -1: $(printf '%s' "$policies" | grep -E "^${q}[[:space:]]")"; return 1; }
+  done
+  for q in video.process video.notification video.notification.dlq; do
+    printf '%s\n' "$policies" | grep -E "^${q}[[:space:]]" | grep -q 'delivery-limit' \
+      && { DETAIL="fila $q não deveria ter policy de delivery-limit"; return 1; }
   done
   return 0
 }
@@ -247,7 +259,7 @@ check_persistence() {
 
 echo "Verificando a plataforma local (contexto $CONTEXT, namespace $NAMESPACE)..."
 run_check 1 "bancos auth, video e notification; cada usuário só entra no seu" check_databases
-run_check 2 "cinco filas, todas quorum" check_queues
+run_check 2 "cinco filas, todas quorum, e a policy sem limite de entregas nas duas filas de eventos" check_queues
 run_check 3 "roteamento e limite: três entregas, depois video.process.dlq" check_delivery_limit
 run_check 4 "bucket $BUCKET grava, lê e apaga com credencial; sem credencial é negado" check_storage
 run_check 5 "e-mail enviado ao SMTP aparece na API do Mailpit" check_mailpit
