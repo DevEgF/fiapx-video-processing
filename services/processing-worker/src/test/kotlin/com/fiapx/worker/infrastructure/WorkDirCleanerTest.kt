@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class WorkDirCleanerTest {
@@ -61,5 +62,19 @@ class WorkDirCleanerTest {
 		assertEquals(emptyList(), Files.list(work).use { it.toList() })
 		assertTrue(Files.isDirectory(outside))
 		assertTrue(Files.exists(outsideFile))
+	}
+
+	@Test
+	fun `a relative or root work directory is refused by the cleaner itself and nothing is deleted`() {
+		val sentinel = Files.writeString(Path.of("sentinela-limpeza.tmp"), "x")
+		try {
+			for (unsafe in listOf(Path.of(""), Path.of("work"), Path.of("."), Path.of("/"))) {
+				val failure = assertFailsWith<IllegalArgumentException>("valor '$unsafe'") { WorkDirCleaner(unsafe).clean() }
+				assertTrue(failure.message!!.contains("app.worker.work-dir") && failure.message!!.contains("'$unsafe'"))
+			}
+			assertTrue(Files.exists(sentinel))
+		} finally {
+			Files.deleteIfExists(sentinel)
+		}
 	}
 }

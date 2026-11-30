@@ -10,8 +10,12 @@ import java.time.Duration
  */
 @ConfigurationProperties("app.worker")
 data class WorkerProperties(
-	/** Pasta onde cada processamento cria a sua; no cluster, um emptyDir. */
-	val workDir: Path = Path.of(System.getProperty("java.io.tmpdir"), "worker"),
+	/**
+	 * Pasta onde cada processamento cria a sua; no cluster, um emptyDir. Ligada como texto de propósito: a conversão
+	 * para `Path` do Spring depende do que existe no classpath (a raiz `/` virava um diretório do classpath). Vazio ou
+	 * em branco usa o padrão sob o diretório temporário. Veja [SafeWorkDir] para a regra.
+	 */
+	val workDir: String = DEFAULT_TEXT,
 	/** Esperas entre as tentativas locais de download e de envio do zip (uma tentativa a mais que as esperas). */
 	val storageRetryDelays: List<Duration> = listOf(Duration.ofSeconds(2), Duration.ofSeconds(4)),
 	val exchange: String = "fiapx.video",
@@ -24,21 +28,12 @@ data class WorkerProperties(
 	val shutdownTimeout: Duration = Duration.ofSeconds(50),
 	val ffmpeg: Ffmpeg = Ffmpeg(),
 ) {
-	init {
-		requireSafeWorkDir(workDir)
-	}
+	/** O caminho derivado, uma vez, do texto já validado. É este que o resto do código usa. */
+	val workDirPath: Path = if (workDir.isBlank()) DEFAULT_WORK_DIR else SafeWorkDir.parse(workDir)
 
-	companion object {
-		/**
-		 * A pasta é esvaziada na partida; um valor em branco (vira o diretório atual), relativo ou uma raiz apagaria o que
-		 * não é do worker. Validado aqui, uma vez, ao ligar a propriedade: a aplicação nem sobe.
-		 */
-		fun requireSafeWorkDir(workDir: Path) {
-			val normalized = workDir.normalize()
-			require(normalized.isAbsolute && normalized.root != normalized && normalized.nameCount >= 1) {
-				"Valor inseguro para app.worker.work-dir: '$workDir'. Informe um caminho absoluto que não seja a raiz do sistema de arquivos (por exemplo, /work)."
-			}
-		}
+	private companion object {
+		val DEFAULT_WORK_DIR: Path = Path.of(System.getProperty("java.io.tmpdir"), "worker")
+		val DEFAULT_TEXT: String = DEFAULT_WORK_DIR.toString()
 	}
 
 	data class Ffmpeg(

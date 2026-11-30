@@ -47,7 +47,7 @@ class WiringConfiguration {
 
 	/** Limpa a pasta de trabalho na criação do bean, antes de qualquer consumo (o contêiner só inicia depois dos beans). */
 	@Bean(initMethod = "clean")
-	fun workDirCleaner(properties: WorkerProperties) = WorkDirCleaner(properties.workDir)
+	fun workDirCleaner(properties: WorkerProperties) = WorkDirCleaner(properties.workDirPath)
 
 	/**
 	 * Parar o contêiner (SIGTERM) espera os processamentos em andamento por [WorkerProperties.shutdownTimeout], em vez
@@ -94,7 +94,7 @@ class WiringConfiguration {
 		publisher: EventPublisher,
 		clock: Clock,
 		properties: WorkerProperties,
-	) = ProcessVideoUseCase(storage, extractor, archiver, publisher, clock, properties.workDir, properties.storageRetryDelays)
+	) = ProcessVideoUseCase(storage, extractor, archiver, publisher, clock, properties.workDirPath, properties.storageRetryDelays)
 
 	@Bean
 	fun videoUploadedParser(jsonMapper: JsonMapper) = VideoUploadedParser(jsonMapper)

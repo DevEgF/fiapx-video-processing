@@ -41,7 +41,7 @@ class WorkerPropertiesTest {
 
 		assertEquals(3, properties.ffmpeg.threads)
 		assertEquals(Duration.ofSeconds(45), properties.shutdownTimeout)
-		assertEquals(Path.of("/work"), properties.workDir)
+		assertEquals(Path.of("/work"), properties.workDirPath)
 		assertEquals(listOf(Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(9)), properties.storageRetryDelays)
 		assertEquals("/usr/bin/ffmpeg", properties.ffmpeg.binary)
 		assertEquals(Duration.ofSeconds(30), properties.ffmpeg.timeout)
@@ -56,20 +56,14 @@ class WorkerPropertiesTest {
 	}
 
 	@Test
-	fun `a blank, relative or root work directory stops the startup and deletes nothing`() {
+	fun `a relative or root work directory stops the startup, through the real binding, and deletes nothing`() {
 		val sentinel = Files.writeString(Path.of("sentinela-workdir.tmp"), "x")
 		try {
-			for (value in listOf("work")) {
+			for (value in listOf("work", "/", "/.", "/tmp/..")) {
 				val failure = assertFailsWith<Exception>("valor '$value'") { bind("app.worker.work-dir" to value) }
 				val messages = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
 				assertTrue(messages.any { it.contains("app.worker.work-dir") && it.contains("'$value'") }, "valor '$value': $messages")
 			}
-			// O Binder converte "/" pelo PathEditor do Spring (recurso do classpath), então a raiz é testada direto.
-			val root = assertFailsWith<IllegalArgumentException> { WorkerProperties(workDir = Path.of("/")) }
-			assertTrue(root.message!!.contains("app.worker.work-dir") && root.message!!.contains("'/'"))
-			// Path.of("") é o diretório atual: construído direto, também é recusado.
-			val empty = assertFailsWith<IllegalArgumentException> { WorkerProperties(workDir = Path.of("")) }
-			assertTrue(empty.message!!.contains("app.worker.work-dir") && empty.message!!.contains("''"))
 			assertTrue(Files.exists(sentinel))
 		} finally {
 			Files.deleteIfExists(sentinel)
@@ -77,14 +71,18 @@ class WorkerPropertiesTest {
 	}
 
 	@Test
-	fun `an empty property is treated by the binder as absent and falls back to the safe default`() {
-		assertEquals(WorkerProperties().workDir, bind("app.worker.work-dir" to "").workDir)
-		assertEquals(WorkerProperties().workDir, bind("app.worker.work-dir" to "   ").workDir)
+	fun `an absolute non-root value arrives unchanged, as the ConfigMap sets it`() {
+		assertEquals(Path.of("/work"), bind("app.worker.work-dir" to "/work").workDirPath)
+		assertEquals("/work", bind("app.worker.work-dir" to "/work").workDir)
+		assertEquals(Path.of("/var/work"), bind("app.worker.work-dir" to "/var/work").workDirPath)
 	}
 
 	@Test
-	fun `a single-element absolute path such as work is accepted`() {
-		assertEquals(Path.of("/work"), bind("app.worker.work-dir" to "/work").workDir)
-		assertEquals(Path.of("/var/work"), WorkerProperties(workDir = Path.of("/var/work/../work")).workDir.normalize())
+	fun `a blank or absent value falls back to the safe default under the temp directory`() {
+		val default = Path.of(System.getProperty("java.io.tmpdir"), "worker")
+		assertEquals(default, WorkerProperties().workDirPath)
+		assertEquals(default, bind("app.worker.work-dir" to "").workDirPath)
+		assertEquals(default, bind("app.worker.work-dir" to "   ").workDirPath)
+		assertEquals(default, bind("app.worker.ffmpeg.threads" to "3").workDirPath)
 	}
 }

@@ -46,6 +46,9 @@ class WorkerFlowIT : IntegrationTest() {
 	/** Registros do worker, do Spring AMQP e do cliente RabbitMQ: esperados ou não, nenhum vai para a saída dos testes. */
 	private lateinit var logs: LogCapture
 
+	/** O que o teste mudou e precisa desfazer no fim, mesmo quando a asserção falha. */
+	private val undo = mutableListOf<() -> Unit>()
+
 	@BeforeEach
 	fun cleanState() {
 		logs = LogCapture.open("com.fiapx.worker", "org.springframework.amqp", "com.rabbitmq")
@@ -56,6 +59,8 @@ class WorkerFlowIT : IntegrationTest() {
 	@AfterEach
 	fun releaseLogs() {
 		hooks.beforeExtract = null
+		undo.forEach { it() }
+		undo.clear()
 		logs.close()
 	}
 
@@ -241,6 +246,8 @@ class WorkerFlowIT : IntegrationTest() {
 		val entered = CountDownLatch(1)
 		val release = CountDownLatch(1)
 		val first = java.util.concurrent.atomic.AtomicBoolean(true)
+		// O "worker morto" é solto no fim de qualquer jeito: preso, ele deixaria a pasta dele para o teste seguinte.
+		undo += { release.countDown() }
 		hooks.beforeExtract = {
 			if (first.getAndSet(false)) {
 				entered.countDown()
@@ -261,10 +268,16 @@ class WorkerFlowIT : IntegrationTest() {
 		assertEquals(2, messages.count { it.routingKey() == "video.processing.started" })
 		// Segunda entrega, a primeira abandonada com a conexão fechada.
 		assertEquals(2, hooks.extractions.get())
-		// O broker conta a entrega abandonada pela queda da conexão (medido em RabbitMQ 4.2.9: 3 entregas abandonadas e a
-		// mensagem vai para a DLQ com delivery_limit), então um vídeo que mata o worker toda vez não reentrega para sempre.
+		// O broker conta a entrega abandonada pela queda da conexão (medido em RabbitMQ 4.2.9), então um vídeo que mata o
+		// worker toda vez não reentrega para sempre. A contagem exata não é garantida: com 2 consumidores na mesma
+		// conexão, a quorum queue às vezes devolve a mensagem, a entrega ao segundo canal ainda não removido e a devolve
+		// de novo (contagem 2 para uma só mensagem abandonada). Garantido: a primeira entrega é 0 e a segunda, a única
+		// recebida depois da queda, é de pelo menos 1; se a entrega abandonada não fosse contada, seria 0 e falharia.
 		val deliveries = logs.events.map { it.formattedMessage }.filter { it.startsWith("processing.received") }
-		assertEquals(listOf("deliveryCount=0", "deliveryCount=1"), deliveries.map { it.substringAfterLast(" ") })
+			.map { it.substringAfterLast("deliveryCount=").toInt() }
+		assertEquals(2, deliveries.size, deliveries.toString())
+		assertEquals(0, deliveries[0])
+		assertTrue(deliveries[1] in 1..2, "a entrega abandonada não foi contada: $deliveries")
 		assertEquals(emptyList(), rabbit.drain(DLQ))
 		release.countDown()
 		assertTrue(rabbit.awaitEmpty(PROCESS, 60_000))

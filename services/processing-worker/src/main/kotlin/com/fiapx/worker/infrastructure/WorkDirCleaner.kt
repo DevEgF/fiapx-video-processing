@@ -13,7 +13,10 @@ import java.nio.file.attribute.BasicFileAttributes
  * (OOM, falha), então pastas de processamentos interrompidos ficariam para sempre. Roda na criação do bean, antes de o
  * contêiner de escuta começar a consumir: nada em andamento usa a pasta nesse momento.
  */
-class WorkDirCleaner(private val root: Path) {
+class WorkDirCleaner(root: Path) {
+
+	/** Recusa na construção uma pasta insegura (relativa ou raiz): nada é apagado. */
+	private val root: Path = SafeWorkDir.requireSafe(root)
 
 	fun clean() {
 		if (!Files.isDirectory(root)) return
