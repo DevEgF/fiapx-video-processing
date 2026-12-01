@@ -14,3 +14,4 @@ postman
 **/.env.local
 **/.env.*.local
 **/Dockerfile
+edge

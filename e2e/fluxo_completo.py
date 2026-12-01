@@ -210,6 +210,10 @@ def limpar(estado):
 
 
 if __name__ == "__main__":
+    # No Windows o console usa outra codificação: força UTF-8 para os acentos saírem certos.
+    for fluxo in (sys.stdout, sys.stderr):
+        if hasattr(fluxo, "reconfigure"):
+            fluxo.reconfigure(encoding="utf-8")
     contexto = {}
     try:
         principal(contexto)

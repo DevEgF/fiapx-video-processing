@@ -14,9 +14,10 @@
 #   SMOKE_ATTEMPTS   tentativas do smoke test (padrão: 30)
 #   SMOKE_INTERVAL   segundos entre tentativas (padrão: 4)
 #   EDGE_URL         endereço da borda (padrão: http://127.0.0.1:30090)
+#   COMPONENTS       componentes a tratar (padrão: os cinco; ex.: COMPONENTS=edge para implantar só a borda)
 set -euo pipefail
 
-COMPONENTS="auth-service video-service processing-worker notification-service edge"
+COMPONENTS="${COMPONENTS:-auth-service video-service processing-worker notification-service edge}"
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 KIND_CLUSTER="${KIND_CLUSTER:-fiapx}"
