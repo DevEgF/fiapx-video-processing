@@ -1,7 +1,7 @@
 # Plataforma local (kind)
 
 Cluster kind `fiapx` (contexto `kind-fiapx`, namespace `fiapx`) com PostgreSQL, RabbitMQ,
-armazenamento S3 (SeaweedFS) e Mailpit, todos com volume persistente, exceto o Mailpit.
+armazenamento S3 (SeaweedFS), Mailpit, Prometheus e Grafana, todos com volume persistente, exceto o Mailpit, o Prometheus e o Grafana (retenção de 6 h).
 Os serviços da aplicação e a borda entram depois, por cima desta plataforma: `scripts/deploy-kind.sh all`.
 
 ## Pré-requisitos
@@ -13,13 +13,13 @@ Docker em execução com pelo menos 8 GiB de memória (`docker info --format '{{
 
 ```bash
 infra/local/up.sh       # cluster, namespace, Secrets, manifestos, rollouts, topologia do RabbitMQ
-infra/local/verify.sh   # seis conferências; imprime "OK (6/6)"
+infra/local/verify.sh   # sete conferências; imprime "OK (7/7)"
 infra/local/down.sh     # apaga o cluster (e os volumes); o .env é mantido
 infra/local/secrets.sh  # só gera valores que faltam no .env e recria/atualiza os Secrets
 ```
 
 `up.sh` é idempotente. Os comandos `kubectl` dos scripts usam `--context kind-fiapx`.
-`verify.sh` pode rodar várias vezes: limpa o que cria e deixa as filas vazias. A conferência 6
+`verify.sh` pode rodar várias vezes: limpa o que cria e deixa as filas vazias. A conferência 7
 apaga os pods do PostgreSQL e do RabbitMQ de propósito.
 
 **Atenção:** `verify.sh` esvazia (purge) as cinco filas e remove os seus dados de teste. Rode-o
@@ -57,11 +57,11 @@ No host, só em 127.0.0.1:
 | 30090 | borda (tela em `/` e API em `/api`); implantada por `scripts/deploy-kind.sh` |
 | 30091 | painel e API de management do RabbitMQ (usuário `fiapx`) |
 | 30092 | Mailpit (interface e API) |
-| 30093 | Grafana; reservada |
-| 30094 | Prometheus; reservada |
+| 30093 | Grafana (painel "FIAP X — Processamento de vídeos" sem login; administrador `admin`) |
+| 30094 | Prometheus (interface e API) |
 
 Dentro do cluster: `postgres:5432`, `rabbitmq:5672` (métricas em `15692`), `storage:8333`
-(API S3, acesso por caminho, região `us-east-1`) e `mailpit:1025` (SMTP, sem autenticação).
+(API S3, acesso por caminho, região `us-east-1`), `mailpit:1025` (SMTP, sem autenticação), `prometheus:9090` e `grafana:3000`.
 
 ## Segredos
 
@@ -75,6 +75,7 @@ Nenhuma senha está escrita em arquivo versionado.
 | `rabbitmq-credentials` | `RABBITMQ_PASSWORD` (usuário `fiapx`) | RabbitMQ; `video-service`, `processing-worker` e `notification-service` |
 | `storage-credentials` | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | servidor S3 e job do bucket; `video-service` e `processing-worker` |
 | `jwt-keys` | `private.pem` (PKCS#8), `public.pem`; RSA 2048 | `auth-service` (assina); chave pública também em `/.well-known/jwks.json` |
+| `grafana-credentials` | `GRAFANA_ADMIN_PASSWORD` (usuário `admin`) | Grafana (o acesso anônimo é só de leitura) |
 
 Bancos `auth`, `video` e `notification`; o usuário de cada banco tem o mesmo nome e só entra nele.
 O `init-databases.sql` lê as senhas das variáveis de ambiente do pod (`\getenv`) e só roda na
@@ -159,3 +160,20 @@ credencial vem do Secret `storage-credentials` pelas variáveis `AWS_ACCESS_KEY_
 
 Para usar a topologia em testes: `infra/k8s/base/rabbitmq/definitions.json` é o arquivo a carregar
 (`rabbitmqctl import_definitions` ou `POST /api/definitions` na API de management).
+
+## Monitoramento (Prometheus e Grafana)
+
+Manifestos em `infra/k8s/observability/`, aplicados pelo `up.sh`. O Prometheus (retenção de 6 h) descobre os pods do
+namespace `fiapx` pela anotação `prometheus.io/scrape` (os quatro serviços, em `/actuator/prometheus`, só dentro do
+cluster: a borda não repassa o Actuator) e coleta do RabbitMQ só a família de métricas por fila
+(`/metrics/detailed?family=queue_coarse_metrics`, porta 15692). O acesso ao cluster é por `Role` e `RoleBinding` do
+namespace, sem `ClusterRole`. O Grafana tem a fonte de dados e o painel "FIAP X — Processamento de vídeos" provisionados
+por ConfigMap, abre sem login (só leitura) e atualiza a cada 5 s.
+
+Métricas de negócio: `fiapx_videos_uploaded_total` (`video-service`), `fiapx_videos_processed_total{result}` e
+`fiapx_video_processing_seconds` (`processing-worker`; `result` = `completed`, `failed` ou `retry`),
+`fiapx_outbox_pending` (`video-service`) e `fiapx_notifications_sent_total{result}` (`notification-service`; `result` =
+`sent`, `duplicate` ou `failed`). Nenhum rótulo carrega id de vídeo, de usuário, e-mail ou nome de arquivo.
+
+Nos ConfigMaps dos serviços, `LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash` liga os logs em JSON, só no cluster; rodando
+local e nos testes o formato é o de texto de sempre.

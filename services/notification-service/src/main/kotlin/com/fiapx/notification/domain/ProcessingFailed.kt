@@ -15,9 +15,4 @@ data class ProcessingFailed(
 	val userEmail: String,
 	val originalFilename: String,
 	val reason: String,
-) {
-	companion object {
-		/** Chave de roteamento a que a fila `video.notification` está ligada. */
-		const val ROUTING_KEY = "video.processing.failed"
-	}
-}
+)

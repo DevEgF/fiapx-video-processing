@@ -9,6 +9,7 @@ CONTEXT="kind-fiapx"
 NAMESPACE="fiapx"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$SCRIPT_DIR/../k8s/base"
+OBSERVABILITY_DIR="$SCRIPT_DIR/../k8s/observability"
 
 for tool in docker kind kubectl curl openssl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -42,12 +43,16 @@ echo "Aplicando os manifestos (kubectl apply -k)..."
 # criar o bucket é idempotente.
 "${KNS[@]}" delete job storage-bucket --ignore-not-found >/dev/null
 "${KUBECTL[@]}" apply -k "$BASE_DIR"
+# Monitoramento: Prometheus e Grafana (a descoberta de pods só enxerga o namespace fiapx).
+"${KUBECTL[@]}" apply -k "$OBSERVABILITY_DIR"
 
 echo "Esperando os rollouts..."
 "${KNS[@]}" rollout status statefulset/postgres --timeout=240s
 "${KNS[@]}" rollout status statefulset/rabbitmq --timeout=300s
 "${KNS[@]}" rollout status statefulset/storage --timeout=240s
 "${KNS[@]}" rollout status deployment/mailpit --timeout=180s
+"${KNS[@]}" rollout status deployment/prometheus --timeout=180s
+"${KNS[@]}" rollout status deployment/grafana --timeout=180s
 "${KNS[@]}" wait --for=condition=complete job/storage-bucket --timeout=240s
 
 echo "Importando a topologia do RabbitMQ (exchanges, filas, bindings e policies)..."
@@ -70,8 +75,8 @@ Plataforma local no ar (contexto $CONTEXT, namespace $NAMESPACE).
   Painel do RabbitMQ : http://localhost:30091  (usuário fiapx; senha em infra/local/.env)
   Mailpit            : http://localhost:30092
   Borda              : http://localhost:30090  (quando for implantada)
-  Grafana            : http://localhost:30093  (quando for implantado)
-  Prometheus         : http://localhost:30094  (quando for implantado)
+  Grafana            : http://localhost:30093  (painel sem login; administrador admin, senha em infra/local/.env)
+  Prometheus         : http://localhost:30094
   No cluster         : postgres:5432 · rabbitmq:5672 · storage:8333 (bucket fiapx-videos) · mailpit:1025
 Verificação: infra/local/verify.sh
 MSG

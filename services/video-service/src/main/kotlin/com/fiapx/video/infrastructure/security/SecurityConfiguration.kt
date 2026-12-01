@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper
 /**
  * Servidor de recursos JWT, sem estado: sem sessão e sem CSRF (não há cookie de autenticação). A assinatura
  * RS256 é conferida com as chaves do JWKS do auth-service; valem também a validade e o emissor. Só a saúde
- * do Actuator fica aberta; as rotas de vídeo exigem token, e qualquer outra rota é negada. Sem autenticação
+ * e as métricas (`/actuator/prometheus`, alcançável só dentro do cluster) do Actuator ficam abertas; as rotas de vídeo exigem token, e qualquer outra rota é negada. Sem autenticação
  * válida a resposta é 401 `UNAUTHORIZED`, e negada a um usuário autenticado, 403 `FORBIDDEN`, ambas com o
  * corpo `{code, message}`.
  */
@@ -44,7 +44,7 @@ class SecurityConfiguration {
 		http.csrf { it.disable() }
 		http.sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
 		http.authorizeHttpRequests { authorize ->
-			authorize.requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+			authorize.requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
 			authorize.requestMatchers("/videos", "/videos/**").authenticated()
 			authorize.anyRequest().denyAll()
 		}

@@ -6,6 +6,7 @@ import com.fiapx.video.application.GetVideoUseCase
 import com.fiapx.video.application.ListVideosUseCase
 import com.fiapx.video.application.OutboxRelay
 import com.fiapx.video.application.UploadAdmission
+import com.fiapx.video.application.UploadMetrics
 import com.fiapx.video.application.UpdateVideoStatusUseCase
 import com.fiapx.video.application.UploadVideoUseCase
 import com.fiapx.video.domain.OutboxPublisher
@@ -13,6 +14,8 @@ import com.fiapx.video.domain.OutboxStore
 import com.fiapx.video.domain.VideoRepository
 import com.fiapx.video.domain.VideoStorage
 import com.fiapx.video.infrastructure.messaging.ConsumerErrorHandler
+import com.fiapx.video.infrastructure.metrics.MicrometerUploadMetrics
+import com.fiapx.video.infrastructure.metrics.OutboxPendingMetric
 import com.fiapx.video.infrastructure.messaging.DeadLetterListener
 import com.fiapx.video.infrastructure.messaging.DeadLetterParser
 import com.fiapx.video.infrastructure.messaging.MessageRetry
@@ -29,6 +32,7 @@ import com.fiapx.video.infrastructure.security.AuthProperties
 import com.fiapx.video.infrastructure.storage.S3Clients
 import com.fiapx.video.infrastructure.storage.S3VideoStorage
 import com.fiapx.video.infrastructure.storage.StorageProperties
+import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.amqp.rabbit.config.ContainerCustomizer
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
@@ -110,8 +114,15 @@ class WiringConfiguration {
 	fun uploadAdmission(upload: UploadProperties) = UploadAdmission(upload.maxInFlightBytes.toBytes())
 
 	@Bean
-	fun uploadVideoUseCase(storage: VideoStorage, videos: VideoRepository, clock: Clock, upload: UploadProperties) =
-		UploadVideoUseCase(storage, videos, clock, upload.maxSize.toBytes())
+	fun uploadMetrics(registry: MeterRegistry): UploadMetrics = MicrometerUploadMetrics(registry)
+
+	/** O Boot liga todo `MeterBinder` ao registro; o medidor lê o banco em segundo plano, nunca na coleta. */
+	@Bean
+	fun outboxPendingMetric(jdbc: JdbcClient) = OutboxPendingMetric(jdbc)
+
+	@Bean
+	fun uploadVideoUseCase(storage: VideoStorage, videos: VideoRepository, clock: Clock, upload: UploadProperties, metrics: UploadMetrics) =
+		UploadVideoUseCase(storage, videos, clock, upload.maxSize.toBytes(), metrics = metrics)
 
 	@Bean
 	fun listVideosUseCase(videos: VideoRepository) = ListVideosUseCase(videos)

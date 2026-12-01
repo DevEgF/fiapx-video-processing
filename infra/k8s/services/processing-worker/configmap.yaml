@@ -26,3 +26,5 @@ data:
   # O ffmpeg roda fora do heap, dentro do limite de memória do contêiner: o heap da JVM fica com menos da metade,
   # o resto é do ffmpeg (um por processamento).
   JAVA_OPTS: "-XX:MaxRAMPercentage=40.0 -XX:+UseContainerSupport"
+  # Logs em JSON (formato Logstash do Spring Boot) só no cluster; fora dele o formato continua o texto de sempre.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: "logstash"

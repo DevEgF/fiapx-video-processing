@@ -25,6 +25,7 @@ repositories {
 dependencies {
 	"implementation"(libs.findLibrary("spring-boot-starter-web").get())
 	"implementation"(libs.findLibrary("spring-boot-starter-actuator").get())
+	"implementation"(libs.findLibrary("micrometer-registry-prometheus").get())
 	// Jackson 3 (tools.jackson) é o que o Spring MVC usa no Boot 4.
 	"implementation"(libs.findLibrary("jackson-module-kotlin").get())
 	"implementation"(libs.findLibrary("kotlin-reflect").get())

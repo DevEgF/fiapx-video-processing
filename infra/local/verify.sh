@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Confere a plataforma local (cluster kind "fiapx"): seis verificações, uma linha cada.
-# Imprime "OK (6/6)" e sai com 0 se todas passarem; caso contrário sai com 1.
+# Confere a plataforma local (cluster kind "fiapx"): sete verificações, uma linha cada.
+# Imprime "OK (7/7)" e sai com 0 se todas passarem; caso contrário sai com 1.
 # Limpa o que cria (mensagens, objeto, e-mail, tabela) e deixa as filas vazias.
 # Pode ser executado várias vezes seguidas.
 set -uo pipefail
@@ -10,12 +10,14 @@ NAMESPACE="fiapx"
 # Os endereços podem ser trocados por variável de ambiente (usado para testar o caminho de falha).
 RMQ_API="${FIAPX_RMQ_API:-http://localhost:30091/api}"
 MAILPIT_API="${FIAPX_MAILPIT_API:-http://localhost:30092/api/v1}"
+PROMETHEUS_API="${FIAPX_PROMETHEUS_API:-http://localhost:30094}"
+GRAFANA_API="${FIAPX_GRAFANA_API:-http://localhost:30093}"
 BUCKET="fiapx-videos"
 QUEUES="video.process video.process.dlq video.status video.notification video.notification.dlq"
 
 KUBECTL=(kubectl --context "$CONTEXT" -n "$NAMESPACE")
 TOKEN="verify-$(date +%s)-$$"
-TOTAL=6
+TOTAL=7
 PASSED=0
 DETAIL=""
 
@@ -255,6 +257,19 @@ check_persistence() {
   return 0
 }
 
+check_observability() {
+  local health dashboards
+  curl -sf -m 10 "$PROMETHEUS_API/-/ready" >/dev/null 2>&1 || { DETAIL="Prometheus não está pronto ($PROMETHEUS_API/-/ready)"; return 1; }
+  health="$(curl -sf -m 10 "$GRAFANA_API/api/health" 2>/dev/null \
+    | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("database"))' 2>/dev/null)"
+  [ "$health" = "ok" ] || { DETAIL="Grafana não está saudável ($GRAFANA_API/api/health)"; return 1; }
+  # O painel provisionado aparece na busca, sem login.
+  dashboards="$(curl -sf -m 10 "$GRAFANA_API/api/search?query=FIAP" 2>/dev/null \
+    | python3 -I -c 'import json,sys; print(sum(1 for d in json.load(sys.stdin) if d.get("uid") == "fiapx-processamento"))' 2>/dev/null)"
+  [ "$dashboards" = "1" ] || { DETAIL="o painel 'FIAP X' não aparece no Grafana"; return 1; }
+  return 0
+}
+
 # ---------------------------------------------------------------- execução
 
 echo "Verificando a plataforma local (contexto $CONTEXT, namespace $NAMESPACE)..."
@@ -263,7 +278,8 @@ run_check 2 "cinco filas, todas quorum, e a policy sem limite de entregas nas du
 run_check 3 "roteamento e limite: três entregas, depois video.process.dlq" check_delivery_limit
 run_check 4 "bucket $BUCKET grava, lê e apaga com credencial; sem credencial é negado" check_storage
 run_check 5 "e-mail enviado ao SMTP aparece na API do Mailpit" check_mailpit
-run_check 6 "dados sobrevivem à recriação dos pods do PostgreSQL e do RabbitMQ" check_persistence
+run_check 6 "Prometheus pronto e Grafana saudável, com o painel provisionado" check_observability
+run_check 7 "dados sobrevivem à recriação dos pods do PostgreSQL e do RabbitMQ" check_persistence
 
 if [ "$PASSED" -eq "$TOTAL" ]; then
   echo "OK ($PASSED/$TOTAL)"

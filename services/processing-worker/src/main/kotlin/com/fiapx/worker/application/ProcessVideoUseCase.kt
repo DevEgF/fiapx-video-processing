@@ -45,13 +45,16 @@ class ProcessVideoUseCase(
 	private val workRoot: Path,
 	private val retryDelays: List<Duration>,
 	private val sleeper: (Duration) -> Unit = { Thread.sleep(it.toMillis()) },
+	private val metrics: ProcessingMetrics = ProcessingMetrics.NONE,
 ) {
 
 	fun process(event: VideoUploaded) {
 		val startedAt = clock.instant()
-		publish(ProcessingStarted(UUID.randomUUID(), startedAt, event.videoId))
 		var workDir: Path? = null
+		// Só um desfecho concluído (zip enviado ou falha definitiva publicada) muda isto; qualquer exceção é "retry".
+		var result = ProcessingResult.RETRY
 		try {
+			publish(ProcessingStarted(UUID.randomUUID(), startedAt, event.videoId))
 			val outcome: ProcessingEvent = try {
 				workDir = Files.createDirectories(workRoot).let { Files.createTempDirectory(it, "${event.videoId}-") }
 				processIn(workDir, event, startedAt)
@@ -70,8 +73,10 @@ class ProcessVideoUseCase(
 				throw RetryableProcessingException("falha inesperada ao processar ${event.videoId}", unexpected)
 			}
 			publish(outcome)
+			result = if (outcome is ProcessingFailed) ProcessingResult.FAILED else ProcessingResult.COMPLETED
 		} finally {
 			workDir?.let(::deleteRecursively)
+			metrics.processed(result, Duration.between(startedAt, clock.instant()))
 		}
 	}
 

@@ -11,7 +11,9 @@ greenmail = "2.1.15"
 [libraries]
 spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
-jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
+# Registro Prometheus do Micrometer (versão do BOM do Spring Boot): /actuator/prometheus.
+micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }
+jackson-module-kotlin ={ module = "tools.jackson.module:jackson-module-kotlin" }
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5" }

@@ -14,3 +14,5 @@ data:
   # Arquivos do Secret jwt-keys; sem eles a aplicação não sobe.
   APP_JWT_PRIVATE_KEY_LOCATION: "file:/etc/fiapx/jwt/private.pem"
   APP_JWT_PUBLIC_KEY_LOCATION: "file:/etc/fiapx/jwt/public.pem"
+  # Logs em JSON (formato Logstash do Spring Boot) só no cluster; fora dele o formato continua o texto de sempre.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: "logstash"

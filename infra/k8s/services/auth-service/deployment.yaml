@@ -18,6 +18,11 @@ spec:
       app.kubernetes.io/name: auth-service
   template:
     metadata:
+      # Coleta do Prometheus (infra/k8s/observability): só dentro do cluster, a borda não repassa o Actuator.
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /actuator/prometheus
       labels:
         app.kubernetes.io/name: auth-service
         app.kubernetes.io/component: application
