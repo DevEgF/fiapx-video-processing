@@ -70,6 +70,8 @@ fi
 
 gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" \
   -f approval_policy=all_external_contributors >/dev/null
+approval="$(gh api "repos/$REPO/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy)"
+[ "$approval" = "all_external_contributors" ] || { echo "erro: política de aprovação de forks é '$approval'" >&2; exit 1; }
 echo "PRs de fork: workflows exigem aprovação para todo colaborador externo"
 
 if [ -n "${SONAR_TOKEN:-}" ]; then

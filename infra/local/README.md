@@ -30,6 +30,24 @@ somente com a plataforma ociosa: com os serviços em execução ele destruiria m
 porque o RabbitMQ não altera argumentos de fila existente. É preciso apagar a fila
 (`rabbitmqctl delete_queue <fila>`) ou recriar o cluster (`down.sh` e `up.sh`).
 
+## Runner do deploy (GitHub Actions)
+
+O workflow `Deploy` roda em um runner self-hosted com o rótulo `fiapx-kind`, nesta máquina. Como o repositório é
+público, mantenha o runner ligado só enquanto houver deploy. Linux e macOS (no Windows, instale o runner pelo passo a
+passo oficial, com o rótulo `fiapx-kind` e o bash do Git no PATH):
+
+```bash
+infra/local/runner.sh install   # baixa a versão fixada, confere o SHA-256 e registra (precisa do gh com acesso admin)
+infra/local/runner.sh start     # liga, em segundo plano
+infra/local/runner.sh status    # estado local e no GitHub
+infra/local/runner.sh stop      # desliga
+infra/local/runner.sh remove    # desliga e remove o registro
+```
+
+O runner fica em `~/actions-runner-fiapx` (variável `RUNNER_HOME`), fora do repositório. O token de registro é obtido
+na hora pelo `gh` e não é gravado. O secret do Sonar (`SONAR_TOKEN`) é gravado uma vez com `gh secret set` e só é lido
+pelo job `ci / build`, nunca pelo `Deploy`. O deploy exige o cluster `fiapx` no ar (`infra/local/up.sh`).
+
 ## Portas
 
 No host, só em 127.0.0.1:

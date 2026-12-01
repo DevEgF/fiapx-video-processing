@@ -19,5 +19,6 @@ sonar {
 		)
 		// Exclusões definidas em buildSrc/CoverageExclusions.kt, junto com as do JaCoCo.
 		property("sonar.coverage.exclusions", CoverageExclusions.SONAR)
+		property("sonar.cpd.exclusions", CoverageExclusions.SONAR_DUPLICATION)
 	}
 }

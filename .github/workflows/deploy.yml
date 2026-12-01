@@ -1,0 +1,99 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  # É assim que o deploy roda a partir da develop.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um deploy por vez no cluster local; não cancela o que está em andamento.
+concurrency:
+  group: deploy-kind-fiapx
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy / kind
+    # Runner self-hosted em repositório público: só roda em disparo manual ou depois de um CI
+    # verde de push na main deste mesmo repositório (um fork com branch main não dispara).
+    # Nunca em pull_request.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: [self-hosted, fiapx-kind]
+    timeout-minutes: 40
+    defaults:
+      run:
+        # Mesmo bash dos scripts (no Windows, o Git Bash).
+        shell: bash
+    env:
+      # Commit que o CI aprovou (workflow_run) ou o da ref escolhida no disparo manual.
+      DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      KIND_CLUSTER: fiapx
+      KUBE_CONTEXT: kind-fiapx
+      NAMESPACE: fiapx
+      EDGE_URL: http://127.0.0.1:30090
+      MAILPIT_URL: http://127.0.0.1:30092
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+      - name: Tag da imagem (SHA curto)
+        run: echo "IMAGE_TAG=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+      - name: Conferir a plataforma
+        # O deploy não cria nem derruba a plataforma.
+        run: |
+          if ! kind get clusters 2>/dev/null | grep -qx "${KIND_CLUSTER}"; then
+            echo "::error::cluster kind '${KIND_CLUSTER}' não existe; rode infra/local/up.sh na máquina do runner"
+            exit 1
+          fi
+      - name: Build das imagens
+        run: ./scripts/deploy-kind.sh build
+      - name: Carga das imagens no kind
+        run: ./scripts/deploy-kind.sh load
+      - name: Apply dos manifestos (kustomize)
+        id: apply
+        run: ./scripts/deploy-kind.sh apply
+      - name: Rollout status
+        run: ./scripts/deploy-kind.sh wait
+      - name: Smoke test pela borda
+        run: ./scripts/deploy-kind.sh smoke
+      - name: Verificação pós-deploy (fluxo completo)
+        run: python3 e2e/fluxo_completo.py
+      - name: Rollback
+        # Só depois que o apply começou: falha de build ou de carga não mexe no cluster.
+        if: failure() && steps.apply.outcome != 'skipped'
+        run: ./scripts/deploy-kind.sh rollback
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          set +e
+          ./scripts/deploy-kind.sh diagnose 2>&1 | tee diagnose.log
+          {
+            echo '### Diagnóstico'
+            echo
+            echo '```'
+            tail -n 120 diagnose.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f diagnose.log
+      - name: Resumo
+        if: always()
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${EDGE_URL}/api/videos" || true)"
+          {
+            echo '### Deploy no kind'
+            echo
+            echo "- Resultado do job: **${{ job.status }}**"
+            echo "- Commit: \`${DEPLOY_SHA}\`"
+            echo "- Tag implantada: \`${IMAGE_TAG:-não definida}\`"
+            echo "- Smoke: \`GET /api/videos\` sem token respondeu **${code:-sem resposta}** (esperado: 401)"
+          } >> "$GITHUB_STEP_SUMMARY"

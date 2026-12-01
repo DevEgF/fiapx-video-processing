@@ -30,6 +30,21 @@ docker build -f services/auth-service/Dockerfile -t fiapx-auth-service:dev .   #
 O CI (`.github/workflows/ci.yml`) tem os checks `ci / build` (testes, cobertura e Sonar) e `ci / images`
 (resume o build das quatro imagens, `imagem / <serviço>`).
 
+## Entrega contínua
+
+O workflow `Deploy` (`.github/workflows/deploy.yml`) roda no runner `[self-hosted, fiapx-kind]`, na máquina do dono,
+e usa o mesmo `scripts/deploy-kind.sh` do deploy manual. Dispara depois de um CI verde em push na `main` (deste
+repositório, nunca de fork nem de pull request) ou à mão, que é como roda a partir da `develop`:
+
+```bash
+gh workflow run Deploy --ref develop
+```
+
+Passos: build, carga no kind, apply, espera do rollout, smoke (`GET /api/videos` sem token → 401),
+`e2e/fluxo_completo.py` e, em falha, rollback e diagnóstico (com o resumo no job). Um deploy por vez e a tag é o SHA
+curto do commit. O workflow não cria o cluster: a plataforma (`infra/local/up.sh`) precisa estar no ar. O
+registro do runner está em `infra/local/README.md`.
+
 ## Como rodar no kind
 
 Requer Docker (8 GiB de memória), `kind`, `kubectl`, `curl`, `openssl` e `python3`. No Windows, rodar os scripts no Git Bash.
