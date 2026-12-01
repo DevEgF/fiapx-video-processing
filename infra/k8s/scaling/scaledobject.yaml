@@ -30,7 +30,8 @@ spec:
     - type: rabbitmq
       metadata:
         protocol: http
-        host: http://rabbitmq-management:15672
+        # Nome completo: o operador do KEDA roda no namespace keda, onde o nome curto do Service não resolve.
+        host: http://rabbitmq-management.fiapx.svc.cluster.local:15672
         vhostName: /
         queueName: video.process
         mode: QueueLength
