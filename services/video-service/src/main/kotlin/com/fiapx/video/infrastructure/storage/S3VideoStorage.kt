@@ -30,7 +30,7 @@ class S3VideoStorage(private val client: S3Client, private val bucket: String) :
 	override fun open(key: String): StoredObject {
 		try {
 			val response = client.getObject(GetObjectRequest.builder().bucket(bucket).key(key).build())
-			return StoredObject(response, response.response().contentLength())
+			return StoredObject(response, response.response().contentLength()) { response.abort() }
 		} catch (_: NoSuchKeyException) {
 			throw StoredObjectNotFoundException(key)
 		} catch (failure: SdkException) {

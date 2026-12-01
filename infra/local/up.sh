@@ -50,10 +50,10 @@ echo "Esperando os rollouts..."
 "${KNS[@]}" rollout status deployment/mailpit --timeout=180s
 "${KNS[@]}" wait --for=condition=complete job/storage-bucket --timeout=240s
 
-echo "Importando a topologia do RabbitMQ (exchanges, filas e bindings)..."
+echo "Importando a topologia do RabbitMQ (exchanges, filas, bindings e policies)..."
 "${KNS[@]}" exec rabbitmq-0 -c rabbitmq -- rabbitmqctl import_definitions /definitions/definitions.json
 
-# A importação é assíncrona: espera as cinco filas aparecerem.
+# A importação é assíncrona e aditiva (também aplica as policies num cluster que já existe): espera as cinco filas aparecerem.
 i=0
 until [ "$("${KNS[@]}" exec rabbitmq-0 -c rabbitmq -- rabbitmqctl -q list_queues name 2>/dev/null | grep -c '^video\.')" = "5" ]; do
   i=$((i + 1))

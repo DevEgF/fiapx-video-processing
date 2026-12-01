@@ -5,6 +5,7 @@ import com.fiapx.video.application.OutboxRelay
 import com.fiapx.video.domain.OutboxEntry
 import com.fiapx.video.domain.OutboxPublisher
 import com.fiapx.video.domain.OutboxStore
+import com.fiapx.video.domain.RelayOutcome
 import com.fiapx.video.support.LogCapture
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -18,7 +19,7 @@ class OutboxSchedulerTest {
 	private var failure: RuntimeException? = null
 	private val rounds = mutableListOf<Int>()
 	private val store = object : OutboxStore {
-		override fun relayPending(batchSize: Int, relay: (OutboxEntry) -> Boolean): Int {
+		override fun relayPending(batchSize: Int, relay: (OutboxEntry) -> RelayOutcome): Int {
 			rounds += batchSize
 			failure?.let { throw it }
 			relay(OutboxEntry(UUID.randomUUID(), "video.uploaded", "{}", Instant.now()))

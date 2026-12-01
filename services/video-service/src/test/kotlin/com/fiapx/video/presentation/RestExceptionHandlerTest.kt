@@ -7,6 +7,8 @@ import com.fiapx.video.domain.InvalidListingException
 import com.fiapx.video.domain.StorageUnavailableException
 import com.fiapx.video.domain.UnsupportedFormatException
 import com.fiapx.video.domain.VideoNotFoundException
+import com.fiapx.video.domain.VideoNotReadyException
+import com.fiapx.video.domain.VideoStatus
 import com.fiapx.video.support.LogCapture
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpMethod
@@ -14,6 +16,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.converter.HttpMessageNotWritableException
 import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.multipart.MaxUploadSizeExceededException
@@ -52,6 +55,15 @@ class RestExceptionHandlerTest {
 	}
 
 	@Test
+	fun `a video that is not ready answers 409 VIDEO_NOT_READY with the current state in the message`() {
+		val response = handler.handleVideoNotReady(VideoNotReadyException(VideoStatus.PROCESSING))
+
+		assertEquals(HttpStatus.CONFLICT, response.statusCode)
+		assertEquals("VIDEO_NOT_READY", response.body!!.code)
+		assertContains(response.body!!.message, "PROCESSING")
+	}
+
+	@Test
 	fun `a storage failure answers 503 STORAGE_UNAVAILABLE without leaking the cause`() {
 		val failure = StorageUnavailableException(IllegalStateException("connect to storage:8333 refused"))
 
@@ -85,16 +97,29 @@ class RestExceptionHandlerTest {
 		val request = MockHttpServletRequest("POST", "/videos")
 
 		val (response, events) = LogCapture.capturing(handlerLogger) { logs ->
-			handler.handleUnexpected(failure, request) to logs.events
+			handler.handleUnexpected(failure, request, MockHttpServletResponse()) to logs.events
 		}
 
-		assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.statusCode)
+		assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response!!.statusCode)
 		assertEquals(ErrorResponse("INTERNAL_ERROR", "Erro interno. Tente novamente mais tarde."), response.body)
 		val event = events.single()
 		assertEquals(Level.ERROR, event.level)
 		assertContains(event.formattedMessage, "method=POST")
 		assertContains(event.formattedMessage, "path=/videos")
 		assertEquals(IllegalStateException::class.java.name, assertNotNull(event.throwableProxy).className)
+	}
+
+	@Test
+	fun `when the response is already committed the handler logs the failure and writes no error body`() {
+		val response = MockHttpServletResponse().apply { outputStream.write(1); flushBuffer() }
+
+		val (body, events) = LogCapture.capturing(handlerLogger) { logs ->
+			handler.handleUnexpected(IllegalStateException("falha no meio do download"), MockHttpServletRequest("GET", "/videos/x/download"), response) to logs.events
+		}
+
+		assertEquals(null, body)
+		assertEquals(Level.ERROR, events.single().level)
+		assertNotNull(events.single().throwableProxy)
 	}
 
 	@Test

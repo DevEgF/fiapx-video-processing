@@ -13,6 +13,8 @@ class InMemoryVideoStorage : VideoStorage {
 	val deleted = mutableListOf<String>()
 	var failOnStore: RuntimeException? = null
 	var failOnDelete: RuntimeException? = null
+	var failOnOpen: RuntimeException? = null
+	val opened = mutableListOf<String>()
 
 	override fun store(key: String, content: InputStream, sizeBytes: Long) {
 		failOnStore?.let { throw it }
@@ -20,6 +22,8 @@ class InMemoryVideoStorage : VideoStorage {
 	}
 
 	override fun open(key: String): StoredObject {
+		failOnOpen?.let { throw it }
+		opened += key
 		val bytes = objects[key] ?: throw StoredObjectNotFoundException(key)
 		return StoredObject(ByteArrayInputStream(bytes), bytes.size.toLong())
 	}

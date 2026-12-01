@@ -1,18 +1,28 @@
 package com.fiapx.video.infrastructure
 
+import com.fiapx.video.application.DownloadVideoUseCase
+import com.fiapx.video.application.FailExhaustedVideoUseCase
 import com.fiapx.video.application.GetVideoUseCase
 import com.fiapx.video.application.ListVideosUseCase
 import com.fiapx.video.application.OutboxRelay
 import com.fiapx.video.application.UploadAdmission
+import com.fiapx.video.application.UpdateVideoStatusUseCase
 import com.fiapx.video.application.UploadVideoUseCase
 import com.fiapx.video.domain.OutboxPublisher
 import com.fiapx.video.domain.OutboxStore
 import com.fiapx.video.domain.VideoRepository
 import com.fiapx.video.domain.VideoStorage
+import com.fiapx.video.infrastructure.messaging.ConsumerErrorHandler
+import com.fiapx.video.infrastructure.messaging.DeadLetterListener
+import com.fiapx.video.infrastructure.messaging.DeadLetterParser
+import com.fiapx.video.infrastructure.messaging.MessageRetry
+import com.fiapx.video.infrastructure.messaging.MessagingProperties
 import com.fiapx.video.infrastructure.messaging.OutboxEventSerializer
 import com.fiapx.video.infrastructure.messaging.OutboxProperties
 import com.fiapx.video.infrastructure.messaging.OutboxScheduler
 import com.fiapx.video.infrastructure.messaging.RabbitOutboxPublisher
+import com.fiapx.video.infrastructure.messaging.StatusEventParser
+import com.fiapx.video.infrastructure.messaging.StatusEventsListener
 import com.fiapx.video.infrastructure.persistence.JdbcOutboxStore
 import com.fiapx.video.infrastructure.persistence.JdbcVideoRepository
 import com.fiapx.video.infrastructure.security.AuthProperties
@@ -20,8 +30,10 @@ import com.fiapx.video.infrastructure.storage.S3Clients
 import com.fiapx.video.infrastructure.storage.S3VideoStorage
 import com.fiapx.video.infrastructure.storage.StorageProperties
 import org.slf4j.LoggerFactory
+import org.springframework.amqp.rabbit.config.ContainerCustomizer
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
 import org.springframework.amqp.rabbit.core.RabbitTemplate
+import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -40,7 +52,9 @@ import java.time.Clock
  * no que é do próprio Spring (controllers, `@RestControllerAdvice`, `@ConfigurationProperties`,
  * configurações).
  *
- * O serviço não declara exchanges, filas nem bindings: a topologia do RabbitMQ é da infraestrutura.
+ * O serviço não declara exchanges, filas nem bindings: a topologia do RabbitMQ é da infraestrutura. Consome `video.status`
+ * e `video.process.dlq` (`@RabbitListener` nas classes de `infrastructure/messaging`); com o broker fora do ar o serviço sobe
+ * e os consumidores reconectam sozinhos quando ele volta.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
@@ -48,6 +62,7 @@ import java.time.Clock
 	StorageProperties::class,
 	AuthProperties::class,
 	OutboxProperties::class,
+	MessagingProperties::class,
 	UploadProperties::class,
 )
 class WiringConfiguration {
@@ -103,6 +118,36 @@ class WiringConfiguration {
 
 	@Bean
 	fun getVideoUseCase(videos: VideoRepository) = GetVideoUseCase(videos)
+
+	@Bean
+	fun downloadVideoUseCase(videos: VideoRepository, storage: VideoStorage) = DownloadVideoUseCase(videos, storage)
+
+	@Bean
+	fun updateVideoStatusUseCase(videos: VideoRepository, clock: Clock) = UpdateVideoStatusUseCase(videos, clock)
+
+	@Bean
+	fun failExhaustedVideoUseCase(videos: VideoRepository, clock: Clock) = FailExhaustedVideoUseCase(videos, clock)
+
+	@Bean
+	fun messageRetry(properties: MessagingProperties) =
+		MessageRetry(properties.retryAttempts, properties.retryInitialDelay, properties.retryMaxDelay)
+
+	@Bean
+	fun statusEventsListener(jsonMapper: JsonMapper, useCase: UpdateVideoStatusUseCase, retry: MessageRetry) =
+		StatusEventsListener(StatusEventParser(jsonMapper), useCase, retry)
+
+	@Bean
+	fun deadLetterListener(jsonMapper: JsonMapper, useCase: FailExhaustedVideoUseCase, retry: MessageRetry) =
+		DeadLetterListener(DeadLetterParser(jsonMapper), useCase, retry)
+
+	/**
+	 * Os consumidores decidem sozinhos o destino de cada mensagem (confirmar, rejeitar sem voltar à fila, devolver à fila) e
+	 * já registram o motivo; o [ConsumerErrorHandler] só fala quando uma exceção inesperada escapa (ERROR, e a mensagem é
+	 * rejeitada, pois `default-requeue-rejected=false`).
+	 */
+	@Bean
+	fun listenerContainerCustomizer(): ContainerCustomizer<SimpleMessageListenerContainer> =
+		ContainerCustomizer { it.setErrorHandler(ConsumerErrorHandler()) }
 
 	@Bean
 	fun outboxRelay(store: OutboxStore, publisher: OutboxPublisher) = OutboxRelay(store, publisher)

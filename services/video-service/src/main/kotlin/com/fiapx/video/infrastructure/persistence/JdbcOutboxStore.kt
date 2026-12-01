@@ -2,6 +2,7 @@ package com.fiapx.video.infrastructure.persistence
 
 import com.fiapx.video.domain.OutboxEntry
 import com.fiapx.video.domain.OutboxStore
+import com.fiapx.video.domain.RelayOutcome
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.transaction.support.TransactionTemplate
 import java.sql.Timestamp
@@ -20,7 +21,7 @@ class JdbcOutboxStore(
 	private val clock: Clock,
 ) : OutboxStore {
 
-	override fun relayPending(batchSize: Int, relay: (OutboxEntry) -> Boolean): Int =
+	override fun relayPending(batchSize: Int, relay: (OutboxEntry) -> RelayOutcome): Int =
 		transactions.execute {
 			val pending = jdbc.sql(
 				"""
@@ -44,9 +45,14 @@ class JdbcOutboxStore(
 				.list()
 			var published = 0
 			for (entry in pending) {
-				if (!relay(entry)) break
-				markPublished(entry.id, Instant.now(clock))
-				published++
+				when (relay(entry)) {
+					RelayOutcome.PUBLISHED -> {
+						markPublished(entry.id, Instant.now(clock))
+						published++
+					}
+					RelayOutcome.SKIPPED -> Unit
+					RelayOutcome.STOP -> break
+				}
 			}
 			published
 		}

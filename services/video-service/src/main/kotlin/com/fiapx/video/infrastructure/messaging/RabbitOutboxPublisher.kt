@@ -21,7 +21,8 @@ import java.util.concurrent.TimeoutException
  * - sem a confirmação positiva dentro de [confirmTimeout] (silêncio, nack, conexão que cai), é falha;
  * - mensagem devolvida por falta de rota é falha, mesmo que o broker a confirme em seguida: o Spring AMQP
  *   grava a devolução em [CorrelationData.getReturned] antes de completar a confirmação.
- * Só o retorno normal deste método autoriza marcar a linha como publicada.
+ * Só o retorno normal deste método autoriza marcar a linha como publicada. A recusa e a falta de rota são falhas **daquela
+ * linha** ([PublishFailedException.rowSpecific]); conexão, prazo esgotado e interrupção são do broker inteiro.
  */
 class RabbitOutboxPublisher(
 	private val rabbitTemplate: RabbitTemplate,
@@ -43,9 +44,14 @@ class RabbitOutboxPublisher(
 			throw PublishFailedException("não foi possível enviar ao broker: ${failure.message}", failure)
 		}
 		val confirm = awaitConfirm(correlation)
-		if (!confirm.ack()) throw PublishFailedException("o broker recusou a mensagem: ${confirm.reason() ?: "sem motivo"}")
+		if (!confirm.ack()) {
+			throw PublishFailedException("o broker recusou a mensagem: ${confirm.reason() ?: "sem motivo"}", rowSpecific = true)
+		}
 		correlation.returned?.let {
-			throw PublishFailedException("mensagem sem rota (${it.replyCode} ${it.replyText}) na exchange ${it.exchange} com a chave ${it.routingKey}")
+			throw PublishFailedException(
+				"mensagem sem rota (${it.replyCode} ${it.replyText}) na exchange ${it.exchange} com a chave ${it.routingKey}",
+				rowSpecific = true,
+			)
 		}
 	}
 

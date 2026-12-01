@@ -27,6 +27,12 @@
     },
     { "name": "video.notification.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
   ],
+  "policies": [
+    {
+      "name": "eventos-sem-limite-de-entregas", "vhost": "/", "pattern": "^video\\.(status|process\\.dlq)$",
+      "apply-to": "quorum_queues", "priority": 0, "definition": { "delivery-limit": -1 }
+    }
+  ],
   "bindings": [
     { "source": "fiapx.video", "vhost": "/", "destination": "video.process", "destination_type": "queue", "routing_key": "video.uploaded", "arguments": {} },
     { "source": "fiapx.video", "vhost": "/", "destination": "video.status", "destination_type": "queue", "routing_key": "video.processing.*", "arguments": {} },

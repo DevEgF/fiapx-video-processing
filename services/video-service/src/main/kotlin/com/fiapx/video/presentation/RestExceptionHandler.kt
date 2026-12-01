@@ -6,7 +6,9 @@ import com.fiapx.video.domain.InvalidListingException
 import com.fiapx.video.domain.StorageUnavailableException
 import com.fiapx.video.domain.UnsupportedFormatException
 import com.fiapx.video.domain.VideoNotFoundException
+import com.fiapx.video.domain.VideoNotReadyException
 import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -50,6 +52,10 @@ class RestExceptionHandler : ResponseEntityExceptionHandler() {
 	fun handleVideoNotFound(exception: VideoNotFoundException): ResponseEntity<ErrorResponse> =
 		errorResponse(HttpStatus.NOT_FOUND, ErrorCodes.VIDEO_NOT_FOUND, exception.message!!)
 
+	@ExceptionHandler(VideoNotReadyException::class)
+	fun handleVideoNotReady(exception: VideoNotReadyException): ResponseEntity<ErrorResponse> =
+		errorResponse(HttpStatus.CONFLICT, ErrorCodes.VIDEO_NOT_READY, exception.message!!)
+
 	@ExceptionHandler(StorageUnavailableException::class)
 	fun handleStorageUnavailable(exception: StorageUnavailableException, request: HttpServletRequest): ResponseEntity<ErrorResponse> {
 		logServerError(HttpStatus.SERVICE_UNAVAILABLE.value(), request.method, request.requestURI, exception)
@@ -57,8 +63,11 @@ class RestExceptionHandler : ResponseEntityExceptionHandler() {
 	}
 
 	@ExceptionHandler(Exception::class)
-	fun handleUnexpected(exception: Exception, request: HttpServletRequest): ResponseEntity<ErrorResponse> {
+	fun handleUnexpected(exception: Exception, request: HttpServletRequest, response: HttpServletResponse): ResponseEntity<ErrorResponse>? {
 		logServerError(HttpStatus.INTERNAL_SERVER_ERROR.value(), request.method, request.requestURI, exception)
+		// Resposta já enviada (um download que falhou no meio): escrever o JSON de erro o misturaria ao corpo. Sem corpo,
+		// o contêiner encerra a conexão e o cliente vê a transferência incompleta.
+		if (response.isCommitted) return null
 		return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCodes.INTERNAL_ERROR, INTERNAL_ERROR_MESSAGE)
 	}
 
