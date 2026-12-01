@@ -1,0 +1,46 @@
+package com.fiapx.notification.infrastructure.messaging
+
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.util.UUID
+
+/** A mensagem não é a que o consumidor espera; entregá-la de novo não muda nada, então ela não volta à fila. */
+class MalformedMessageException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/** Leitura dos campos de um corpo JSON; qualquer defeito é [MalformedMessageException]. */
+internal class MessageFields private constructor(private val root: JsonNode) {
+
+	fun uuid(field: String): UUID {
+		val value = text(field)
+		val uuid = try {
+			UUID.fromString(value)
+		} catch (failure: IllegalArgumentException) {
+			throw MalformedMessageException("campo $field não é um UUID", failure)
+		}
+		// Só a forma canônica (8-4-4-4-12): UUID.fromString aceita também `1-2-3-4-5`.
+		if (!uuid.toString().equals(value, ignoreCase = true)) throw MalformedMessageException("campo $field não é um UUID canônico")
+		return uuid
+	}
+
+	/** O texto do campo: precisa existir, ser texto e não estar em branco; tamanho em pontos de código. */
+	fun text(field: String, maxLength: Int = Int.MAX_VALUE): String {
+		val node = root.get(field)
+		if (node == null || !node.isString || node.stringValue().isBlank()) throw MalformedMessageException("campo ausente ou vazio: $field")
+		val value = node.stringValue()
+		if (value.codePointCount(0, value.length) > maxLength) throw MalformedMessageException("campo $field maior que $maxLength caracteres")
+		return value
+	}
+
+	companion object {
+		fun of(jsonMapper: JsonMapper, body: ByteArray): MessageFields {
+			val root = try {
+				jsonMapper.readTree(body)
+			} catch (failure: JacksonException) {
+				throw MalformedMessageException("o corpo não é JSON", failure)
+			}
+			if (root == null || !root.isObject) throw MalformedMessageException("o corpo não é um objeto JSON")
+			return MessageFields(root)
+		}
+	}
+}
