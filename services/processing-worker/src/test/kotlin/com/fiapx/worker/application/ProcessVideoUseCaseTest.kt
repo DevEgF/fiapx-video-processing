@@ -120,6 +120,55 @@ class ProcessVideoUseCaseTest {
 		assertEquals(1, extractor.inputs.size)
 	}
 
+	private class RecordingMetrics : ProcessingMetrics {
+		val recorded = mutableListOf<Pair<ProcessingResult, Duration>>()
+		override fun processed(result: ProcessingResult, elapsed: Duration) {
+			recorded += result to elapsed
+		}
+	}
+
+	private fun useCaseWith(metrics: ProcessingMetrics) = ProcessVideoUseCase(
+		storage, extractor, ZipArchiver(), publisher, clock, workRoot,
+		retryDelays = listOf(Duration.ofSeconds(2), Duration.ofSeconds(4)),
+		sleeper = { sleeps += it },
+		metrics = metrics,
+	)
+
+	@Test
+	fun `a completed video is reported as completed with the time it took`() {
+		val metrics = RecordingMetrics()
+		extractor.behavior = { _, _ -> clock.advance(Duration.ofMillis(1500)) }
+
+		useCaseWith(metrics).process(givenSource())
+
+		assertEquals(listOf(ProcessingResult.COMPLETED to Duration.ofMillis(1500)), metrics.recorded)
+	}
+
+	@Test
+	fun `a definitive failure is reported as failed`() {
+		val metrics = RecordingMetrics()
+		extractor.behavior = { _, _ -> throw InvalidVideoException("inválido") }
+
+		useCaseWith(metrics).process(givenSource())
+
+		assertEquals(listOf(ProcessingResult.FAILED), metrics.recorded.map { it.first })
+	}
+
+	@Test
+	fun `every way of giving the message back to the queue is reported as retry`() {
+		val metrics = RecordingMetrics()
+		val event = givenSource()
+		publisher.failWhen = { if (it is ProcessingStarted) PublishFailedException("sem confirmação") else null }
+		assertThrows<RetryableProcessingException> { useCaseWith(metrics).process(event) }
+		publisher.failWhen = { if (it is ProcessingCompleted) PublishFailedException("sem confirmação") else null }
+		assertThrows<RetryableProcessingException> { useCaseWith(metrics).process(event) }
+		publisher.failWhen = { null }
+		extractor.behavior = { _, _ -> throw IllegalStateException("inesperado") }
+		assertThrows<RetryableProcessingException> { useCaseWith(metrics).process(event) }
+
+		assertEquals(List(3) { ProcessingResult.RETRY }, metrics.recorded.map { it.first })
+	}
+
 	@Test
 	fun `an invalid video publishes failed with the reason and ends normally`() {
 		val event = givenSource()

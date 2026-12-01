@@ -1,6 +1,7 @@
 package com.fiapx.notification.infrastructure
 
 import com.fiapx.notification.application.FailureEmailComposer
+import com.fiapx.notification.application.NotificationMetrics
 import com.fiapx.notification.application.NotifyFailureUseCase
 import com.fiapx.notification.domain.EmailSender
 import com.fiapx.notification.domain.NotificationRepository
@@ -11,7 +12,9 @@ import com.fiapx.notification.infrastructure.messaging.FailureNotificationListen
 import com.fiapx.notification.infrastructure.messaging.MessageRetry
 import com.fiapx.notification.infrastructure.messaging.MessagingProperties
 import com.fiapx.notification.infrastructure.messaging.ProcessingFailedParser
+import com.fiapx.notification.infrastructure.metrics.MicrometerNotificationMetrics
 import com.fiapx.notification.infrastructure.persistence.JdbcNotificationRepository
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.amqp.rabbit.config.ContainerCustomizer
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -50,8 +53,16 @@ class WiringConfiguration {
 	fun failureEmailComposer(properties: MailProperties) = FailureEmailComposer(ZoneId.of(properties.zone))
 
 	@Bean
-	fun notifyFailureUseCase(notifications: NotificationRepository, composer: FailureEmailComposer, sender: EmailSender, clock: Clock) =
-		NotifyFailureUseCase(notifications, composer, sender, clock)
+	fun notificationMetrics(registry: MeterRegistry): NotificationMetrics = MicrometerNotificationMetrics(registry)
+
+	@Bean
+	fun notifyFailureUseCase(
+		notifications: NotificationRepository,
+		composer: FailureEmailComposer,
+		sender: EmailSender,
+		clock: Clock,
+		metrics: NotificationMetrics,
+	) = NotifyFailureUseCase(notifications, composer, sender, clock, metrics)
 
 	@Bean
 	fun messageRetry(properties: MessagingProperties) = MessageRetry(properties.retryDelays)

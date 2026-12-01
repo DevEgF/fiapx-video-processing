@@ -18,15 +18,23 @@ class NotifyFailureUseCase(
 	private val composer: FailureEmailComposer,
 	private val sender: EmailSender,
 	private val clock: Clock,
+	private val metrics: NotificationMetrics = NotificationMetrics.NONE,
 ) {
 
 	fun notify(event: ProcessingFailed) {
 		val email = composer.compose(event)
 		val notification = Notification(event.videoId, NotificationType.PROCESSING_FAILED, email.to, clock.instant())
-		val sent = notifications.sendOnce(notification) { sender.send(email) }
+		val sent = try {
+			notifications.sendOnce(notification) { sender.send(email) }
+		} catch (failure: Exception) {
+			metrics.notified(NotificationResult.FAILED)
+			throw failure
+		}
 		if (sent) {
+			metrics.notified(NotificationResult.SENT)
 			log.info("notification.sent videoId={} eventId={}", event.videoId, event.eventId)
 		} else {
+			metrics.notified(NotificationResult.DUPLICATE)
 			log.info("notification.duplicate videoId={} eventId={}", event.videoId, event.eventId)
 		}
 	}

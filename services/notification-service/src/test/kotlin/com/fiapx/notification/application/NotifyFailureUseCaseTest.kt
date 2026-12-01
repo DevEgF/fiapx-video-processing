@@ -100,6 +100,24 @@ class NotifyFailureUseCaseTest : IntegrationTest() {
 	}
 
 	@Test
+	fun `each outcome is reported to the metrics port, as sent, duplicate or failed`() {
+		val results = mutableListOf<NotificationResult>()
+		val metrics = object : NotificationMetrics {
+			override fun notified(result: NotificationResult) {
+				results += result
+			}
+		}
+		val event = TestEvents.failed()
+		fun useCase(sender: EmailSender) = NotifyFailureUseCase(repository, FailureEmailComposer(), sender, clock, metrics)
+
+		assertThrows<IllegalStateException> { useCase(RecordingSender(IllegalStateException("smtp fora"))).notify(event) }
+		useCase(RecordingSender()).notify(event)
+		useCase(RecordingSender()).notify(event)
+
+		assertEquals(listOf(NotificationResult.FAILED, NotificationResult.SENT, NotificationResult.DUPLICATE), results)
+	}
+
+	@Test
 	fun `the table only accepts rows of sent e-mails, one per video and type`() {
 		val videoId = UUID.randomUUID()
 		fun insert(status: String, type: String = "PROCESSING_FAILED") = jdbc.sql(

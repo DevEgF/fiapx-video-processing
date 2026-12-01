@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * API sem estado: sem sessão e sem CSRF (não há cookie de autenticação). Só cadastro, login, a
- * chave pública e a saúde do Actuator ficam abertos, cada um no seu método; qualquer outra
+ * chave pública, a saúde e as métricas do Actuator ficam abertos, cada um no seu método; qualquer outra
  * requisição recebe 403 `FORBIDDEN` com o corpo `{code, message}`.
  */
 @Configuration(proxyBeanMethods = false)
@@ -28,7 +28,7 @@ class SecurityConfiguration {
 		http.authorizeHttpRequests { authorize ->
 			authorize.requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
 			authorize.requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
-			authorize.requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+			authorize.requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
 			authorize.anyRequest().denyAll()
 		}
 		// Este serviço não autentica ninguém: requisição anônima negada é 403, não 401.

@@ -28,6 +28,7 @@ class UploadVideoUseCase(
 	private val clock: Clock,
 	private val maxSizeBytes: Long,
 	private val idGenerator: () -> UUID = UUID::randomUUID,
+	private val metrics: UploadMetrics = UploadMetrics.NONE,
 ) {
 
 	fun upload(owner: AuthenticatedUser, filename: String, sizeBytes: Long, content: InputStream): Video {
@@ -67,6 +68,7 @@ class UploadVideoUseCase(
 			discard(storageKey)
 			throw failure
 		}
+		metrics.uploadAccepted()
 		return video
 	}
 

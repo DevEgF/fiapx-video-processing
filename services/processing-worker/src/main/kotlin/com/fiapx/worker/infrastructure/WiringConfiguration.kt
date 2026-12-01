@@ -1,18 +1,21 @@
 package com.fiapx.worker.infrastructure
 
 import com.fiapx.worker.application.ProcessVideoUseCase
+import com.fiapx.worker.application.ProcessingMetrics
 import com.fiapx.worker.application.ZipArchiver
 import com.fiapx.worker.domain.EventPublisher
 import com.fiapx.worker.domain.FrameExtractor
 import com.fiapx.worker.domain.ObjectStorage
 import com.fiapx.worker.infrastructure.ffmpeg.FfmpegFrameExtractor
 import com.fiapx.worker.infrastructure.messaging.EventSerializer
+import com.fiapx.worker.infrastructure.metrics.MicrometerProcessingMetrics
 import com.fiapx.worker.infrastructure.messaging.RabbitEventPublisher
 import com.fiapx.worker.infrastructure.messaging.VideoUploadedListener
 import com.fiapx.worker.infrastructure.messaging.VideoUploadedParser
 import com.fiapx.worker.infrastructure.storage.S3Clients
 import com.fiapx.worker.infrastructure.storage.S3ObjectStorage
 import com.fiapx.worker.infrastructure.storage.StorageProperties
+import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.amqp.rabbit.config.ContainerCustomizer
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
@@ -87,6 +90,9 @@ class WiringConfiguration {
 	fun zipArchiver() = ZipArchiver()
 
 	@Bean
+	fun processingMetrics(registry: MeterRegistry): ProcessingMetrics = MicrometerProcessingMetrics(registry)
+
+	@Bean
 	fun processVideoUseCase(
 		storage: ObjectStorage,
 		extractor: FrameExtractor,
@@ -94,7 +100,10 @@ class WiringConfiguration {
 		publisher: EventPublisher,
 		clock: Clock,
 		properties: WorkerProperties,
-	) = ProcessVideoUseCase(storage, extractor, archiver, publisher, clock, properties.workDirPath, properties.storageRetryDelays)
+		metrics: ProcessingMetrics,
+	) = ProcessVideoUseCase(
+		storage, extractor, archiver, publisher, clock, properties.workDirPath, properties.storageRetryDelays, metrics = metrics,
+	)
 
 	@Bean
 	fun videoUploadedParser(jsonMapper: JsonMapper) = VideoUploadedParser(jsonMapper)
