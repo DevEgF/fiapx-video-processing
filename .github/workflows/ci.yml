@@ -35,6 +35,12 @@ jobs:
       # Os testes de processamento chamam o ffmpeg do runner.
       - name: Instalar ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Verificações baratas dos scripts e dos manifestos (a borda e o deploy não têm teste de unidade).
+      - name: Scripts e manifestos
+        run: |
+          python3 -m py_compile e2e/*.py
+          for script in scripts/*.sh infra/local/*.sh; do bash -n "$script"; done
+          kubectl kustomize infra/k8s > /dev/null
       - name: Testes e gate de cobertura (80% de linhas)
         run: ./gradlew --no-daemon check
       # O plano gratuito do SonarQube Cloud analisa só a branch principal e os pull requests:
@@ -87,11 +93,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [auth-service, video-service, processing-worker, notification-service]
+        include:
+          - service: auth-service
+            dockerfile: services/auth-service/Dockerfile
+          - service: video-service
+            dockerfile: services/video-service/Dockerfile
+          - service: processing-worker
+            dockerfile: services/processing-worker/Dockerfile
+          - service: notification-service
+            dockerfile: services/notification-service/Dockerfile
+          - service: edge
+            dockerfile: edge/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build da imagem (sem push)
-        run: docker build -f "services/${{ matrix.service }}/Dockerfile" -t "fiapx-${{ matrix.service }}:${GITHUB_SHA}" .
+        run: docker build -f "${{ matrix.dockerfile }}" -t "fiapx-${{ matrix.service }}:${GITHUB_SHA}" .
 
   images:
     # Nome usado como check obrigatório na proteção da main: resume a matriz de imagens.

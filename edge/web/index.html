@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIAP X - Processador de Vídeos</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 24px; background: #f5f5f5; color: #222; }
+    .pagina { max-width: 1100px; margin: 0 auto; }
+    .cartao { background: #fff; padding: 24px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, .1); margin-bottom: 20px; }
+    header.topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 26px; color: #333; }
+    h2 { margin: 0 0 16px; font-size: 18px; }
+    label { display: block; margin: 12px 0 4px; font-weight: bold; font-size: 14px; }
+    input[type="text"], input[type="email"], input[type="password"] { width: 100%; max-width: 360px; padding: 10px; border: 1px solid #bbb; border-radius: 5px; font-size: 15px; }
+    input[type="file"] { margin: 8px 0; max-width: 100%; }
+    button { background: #007bff; color: #fff; padding: 10px 22px; border: 0; border-radius: 5px; cursor: pointer; font-size: 15px; }
+    button:hover:not(:disabled) { background: #0056b3; }
+    button:disabled { background: #8aa9c9; cursor: not-allowed; }
+    button.secundario { background: #6c757d; }
+    button.secundario:hover:not(:disabled) { background: #545b62; }
+    button.baixar { background: #28a745; padding: 6px 14px; font-size: 14px; }
+    button.baixar:hover:not(:disabled) { background: #1e7e34; }
+    :focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
+    .abas { display: flex; gap: 8px; margin-bottom: 8px; }
+    .abas button[aria-selected="true"] { background: #0056b3; }
+    .aviso { margin: 14px 0 0; padding: 12px; border-radius: 5px; display: none; }
+    .aviso.visivel { display: block; }
+    .aviso.erro { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    .aviso.ok { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    .aviso.info { background: #e2e3e5; color: #383d41; border: 1px solid #d6d8db; }
+    .dica { font-size: 13px; color: #555; margin: 6px 0 0; }
+    .envios { list-style: none; margin: 12px 0 0; padding: 0; }
+    .envios li { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr; gap: 10px; align-items: center; padding: 8px; margin: 4px 0; background: #f8f9fa; border-radius: 5px; font-size: 14px; }
+    .envios .nome, td.nome { overflow-wrap: anywhere; }
+    .envios .erro { color: #721c24; }
+    progress { width: 100%; height: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
+    th { background: #f1f3f5; }
+    td.motivo { color: #721c24; overflow-wrap: anywhere; }
+    .estado { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+    .estado.QUEUED { background: #e2e3e5; }
+    .estado.PROCESSING { background: #fff3cd; }
+    .estado.COMPLETED { background: #d4edda; }
+    .estado.FAILED { background: #f8d7da; }
+    .paginacao { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+    .oculto { display: none !important; }
+    .vazio { color: #555; padding: 12px 0; }
+    .somente-leitor { position: absolute; left: -9999px; }
+  </style>
+</head>
+<body>
+<div class="pagina">
+  <header class="topo">
+    <h1>FIAP X - Processador de Vídeos</h1>
+    <div id="sessao" class="oculto">
+      <span id="usuario"></span>
+      <button type="button" id="sair" class="secundario">Sair</button>
+    </div>
+  </header>
+
+  <div id="mensagens" class="aviso" role="status" aria-live="polite"></div>
+
+  <main>
+    <section id="acesso" class="cartao" aria-labelledby="titulo-acesso">
+      <h2 id="titulo-acesso">Acesso</h2>
+      <div class="abas" role="tablist" aria-label="Entrar ou cadastrar">
+        <button type="button" role="tab" id="aba-entrar" aria-selected="true" aria-controls="form-acesso">Entrar</button>
+        <button type="button" role="tab" id="aba-cadastrar" aria-selected="false" aria-controls="form-acesso" class="secundario">Cadastrar</button>
+      </div>
+      <form id="form-acesso" novalidate>
+        <div id="campo-nome" class="oculto">
+          <label for="nome">Nome</label>
+          <input type="text" id="nome" autocomplete="name" maxlength="100">
+        </div>
+        <label for="email">E-mail</label>
+        <input type="email" id="email" autocomplete="email" required>
+        <label for="senha">Senha</label>
+        <input type="password" id="senha" autocomplete="current-password" required>
+        <p class="dica" id="dica-senha">A senha deve ter de 8 a 72 caracteres.</p>
+        <p><button type="submit" id="enviar-acesso">Entrar</button></p>
+      </form>
+    </section>
+
+    <section id="painel" class="oculto">
+      <div class="cartao" aria-labelledby="titulo-envio">
+        <h2 id="titulo-envio">Enviar vídeos</h2>
+        <form id="form-envio">
+          <label for="arquivos">Escolha um ou mais vídeos (.mp4, .avi, .mov, .mkv, .wmv, .flv, .webm; até 200 MB cada)</label>
+          <input type="file" id="arquivos" multiple accept=".mp4,.avi,.mov,.mkv,.wmv,.flv,.webm">
+          <p><button type="submit" id="enviar-videos">Enviar</button></p>
+        </form>
+        <ul id="envios" class="envios" aria-label="Andamento dos envios"></ul>
+      </div>
+
+      <div class="cartao" aria-labelledby="titulo-lista">
+        <h2 id="titulo-lista">Seus vídeos</h2>
+        <p id="lista-vazia" class="vazio oculto">Nenhum vídeo enviado ainda.</p>
+        <table id="tabela" class="oculto">
+          <caption class="somente-leitor">Vídeos enviados e seu estado de processamento</caption>
+          <thead>
+            <tr><th scope="col">Arquivo</th><th scope="col">Estado</th><th scope="col">Frames</th><th scope="col">Enviado em</th><th scope="col">Motivo da falha</th><th scope="col">Download</th></tr>
+          </thead>
+          <tbody id="linhas"></tbody>
+        </table>
+        <div class="paginacao">
+          <button type="button" id="anterior" class="secundario">Anterior</button>
+          <span id="pagina-atual"></span>
+          <button type="button" id="proxima" class="secundario">Próxima</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var EXTENSOES = ['mp4', 'avi', 'mov', 'mkv', 'wmv', 'flv', 'webm'];
+  var LIMITE_BYTES = 200 * 1024 * 1024;
+  var TAMANHO_PAGINA = 20;
+  var INTERVALO_MS = 3000;
+  var TENTATIVAS_503 = 5;
+  var ESTADOS = { QUEUED: 'Na fila', PROCESSING: 'Processando', COMPLETED: 'Concluído', FAILED: 'Falhou' };
+  var CHAVE = 'fiapx.sessao';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var sessao = null; // { token, email }
+  var pagina = 0;
+  var totalVideos = 0;
+  var temporizador = null;
+  var carregando = false;
+  var linhasPorId = {};
+
+  // ---------- util ----------
+  function guardar(valor) {
+    try { if (valor) { sessionStorage.setItem(CHAVE, JSON.stringify(valor)); } else { sessionStorage.removeItem(CHAVE); } } catch (e) { /* sem armazenamento: vale só nesta página */ }
+  }
+  function restaurar() {
+    try { var bruto = sessionStorage.getItem(CHAVE); return bruto ? JSON.parse(bruto) : null; } catch (e) { return null; }
+  }
+  function elemento(tag, classe, texto) {
+    var el = document.createElement(tag);
+    if (classe) { el.className = classe; }
+    if (texto !== undefined) { el.textContent = texto; }
+    return el;
+  }
+  function aviso(tipo, texto) {
+    var caixa = $('mensagens');
+    caixa.className = 'aviso visivel ' + tipo;
+    caixa.textContent = texto;
+  }
+  function limparAviso() {
+    var caixa = $('mensagens');
+    caixa.className = 'aviso';
+    caixa.textContent = '';
+  }
+  function mensagemDe(resposta, corpo) {
+    if (corpo && typeof corpo.message === 'string') { return corpo.message; }
+    return 'Erro ' + resposta.status + ' ao falar com o servidor.';
+  }
+  function json(resposta) {
+    return resposta.text().then(function (texto) {
+      try { return texto ? JSON.parse(texto) : null; } catch (e) { return null; }
+    });
+  }
+  function extensaoDe(nome) {
+    var i = nome.lastIndexOf('.');
+    return i < 0 ? '' : nome.slice(i + 1).toLowerCase();
+  }
+  function formatarData(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR');
+  }
+
+  // ---------- sessão ----------
+  function entrar(novaSessao) {
+    sessao = novaSessao;
+    guardar(sessao);
+    $('acesso').classList.add('oculto');
+    $('painel').classList.remove('oculto');
+    $('sessao').classList.remove('oculto');
+    $('usuario').textContent = sessao.email;
+    pagina = 0;
+    atualizarLista();
+    iniciarAtualizacao();
+  }
+  function sair(textoAviso) {
+    sessao = null;
+    guardar(null);
+    pararAtualizacao();
+    $('painel').classList.add('oculto');
+    $('sessao').classList.add('oculto');
+    $('acesso').classList.remove('oculto');
+    $('usuario').textContent = '';
+    $('senha').value = '';
+    $('linhas').textContent = '';
+    $('envios').textContent = '';
+    linhasPorId = {};
+    if (textoAviso) { aviso('info', textoAviso); } else { limparAviso(); }
+  }
+  function sessaoExpirou() {
+    sair('Sua sessão expirou. Entre novamente.');
+  }
+  function cabecalhoAuth() { return { 'Authorization': 'Bearer ' + sessao.token }; }
+
+  // ---------- acesso ----------
+  var modoCadastro = false;
+  function definirModo(cadastro) {
+    modoCadastro = cadastro;
+    $('aba-entrar').setAttribute('aria-selected', String(!cadastro));
+    $('aba-cadastrar').setAttribute('aria-selected', String(cadastro));
+    $('aba-entrar').className = cadastro ? 'secundario' : '';
+    $('aba-cadastrar').className = cadastro ? '' : 'secundario';
+    $('campo-nome').classList.toggle('oculto', !cadastro);
+    $('enviar-acesso').textContent = cadastro ? 'Cadastrar' : 'Entrar';
+    $('senha').setAttribute('autocomplete', cadastro ? 'new-password' : 'current-password');
+    limparAviso();
+  }
+
+  function chamarAuth(caminho, dados) {
+    return fetch('/api/auth/' + caminho, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    }).then(function (resposta) {
+      return json(resposta).then(function (corpo) { return { resposta: resposta, corpo: corpo }; });
+    });
+  }
+
+  function enviarAcesso(evento) {
+    evento.preventDefault();
+    var email = $('email').value.trim();
+    var senha = $('senha').value;
+    if (!email || !senha) { aviso('erro', 'Informe o e-mail e a senha.'); return; }
+    var botao = $('enviar-acesso');
+    botao.disabled = true;
+    var etapa = Promise.resolve();
+    if (modoCadastro) {
+      var nome = $('nome').value.trim();
+      if (!nome) { aviso('erro', 'Informe o nome.'); botao.disabled = false; return; }
+      etapa = chamarAuth('register', { name: nome, email: email, password: senha }).then(function (r) {
+        if (r.resposta.status !== 201) { throw new Error(mensagemDe(r.resposta, r.corpo)); }
+      });
+    }
+    etapa.then(function () {
+      return chamarAuth('login', { email: email, password: senha });
+    }).then(function (r) {
+      if (r.resposta.status !== 200 || !r.corpo || !r.corpo.accessToken) { throw new Error(mensagemDe(r.resposta, r.corpo)); }
+      limparAviso();
+      $('senha').value = '';
+      entrar({ token: r.corpo.accessToken, email: email });
+    }).catch(function (erro) {
+      aviso('erro', erro && erro.message ? erro.message : 'Não foi possível falar com o servidor.');
+    }).then(function () { botao.disabled = false; });
+  }
+
+  // ---------- envio ----------
+  function novaLinhaEnvio(nome) {
+    var item = elemento('li');
+    var rotulo = elemento('span', 'nome', nome);
+    var estado = elemento('div');
+    var barra = elemento('progress');
+    barra.max = 100;
+    barra.value = 0;
+    barra.setAttribute('aria-label', 'Andamento do envio de ' + nome);
+    var texto = elemento('span', '', 'Aguardando para enviar');
+    estado.appendChild(barra);
+    estado.appendChild(texto);
+    item.appendChild(rotulo);
+    item.appendChild(estado);
+    $('envios').appendChild(item);
+    return { barra: barra, texto: texto, item: item };
+  }
+
+  function enviarArquivo(arquivo, linha, tentativa) {
+    return new Promise(function (resolver) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/videos');
+      xhr.setRequestHeader('Authorization', 'Bearer ' + sessao.token);
+      xhr.upload.onprogress = function (e) {
+        if (e.lengthComputable) {
+          var pct = Math.round(100 * e.loaded / e.total);
+          linha.barra.value = pct;
+          linha.texto.textContent = 'Enviando... ' + pct + '%';
+        }
+      };
+      xhr.onerror = function () {
+        linha.texto.textContent = 'Erro: não foi possível falar com o servidor.';
+        linha.texto.className = 'erro';
+        resolver();
+      };
+      xhr.onload = function () {
+        var corpo = null;
+        try { corpo = JSON.parse(xhr.responseText); } catch (e) { corpo = null; }
+        if (xhr.status === 202) {
+          linha.barra.value = 100;
+          linha.texto.textContent = 'Enviado. O processamento começa em instantes.';
+          atualizarLista();
+          resolver();
+        } else if (xhr.status === 401) {
+          sessaoExpirou();
+          resolver();
+        } else if (xhr.status === 503 && tentativa < TENTATIVAS_503) {
+          var espera = parseInt(xhr.getResponseHeader('Retry-After'), 10);
+          if (!(espera > 0)) { espera = 5; }
+          linha.texto.textContent = 'Servidor ocupado; aguardando vaga (tentativa ' + (tentativa + 1) + ' de ' + TENTATIVAS_503 + ')...';
+          setTimeout(function () { enviarArquivo(arquivo, linha, tentativa + 1).then(resolver); }, espera * 1000);
+        } else {
+          linha.texto.textContent = 'Erro: ' + ((corpo && corpo.message) || ('o servidor respondeu ' + xhr.status + '.'));
+          linha.texto.className = 'erro';
+          resolver();
+        }
+      };
+      var dados = new FormData();
+      dados.append('file', arquivo, arquivo.name);
+      xhr.send(dados);
+    });
+  }
+
+  function enviarVideos(evento) {
+    evento.preventDefault();
+    var arquivos = Array.prototype.slice.call($('arquivos').files);
+    if (!arquivos.length) { aviso('erro', 'Escolha ao menos um vídeo.'); return; }
+    limparAviso();
+    arquivos.forEach(function (arquivo) {
+      var linha = novaLinhaEnvio(arquivo.name);
+      if (EXTENSOES.indexOf(extensaoDe(arquivo.name)) < 0) {
+        linha.texto.textContent = 'Erro: formato não suportado. Envie um vídeo ' + EXTENSOES.map(function (e) { return '.' + e; }).join(', ') + '.';
+        linha.texto.className = 'erro';
+        return;
+      }
+      if (arquivo.size > LIMITE_BYTES) {
+        linha.texto.textContent = 'Erro: o arquivo passa de 200 MB.';
+        linha.texto.className = 'erro';
+        return;
+      }
+      if (arquivo.size === 0) {
+        linha.texto.textContent = 'Erro: o arquivo está vazio.';
+        linha.texto.className = 'erro';
+        return;
+      }
+      enviarArquivo(arquivo, linha, 0);
+    });
+    $('arquivos').value = '';
+  }
+
+  // ---------- lista ----------
+  function celula(classe, texto) { return elemento('td', classe, texto); }
+
+  function criarLinha(video) {
+    var tr = document.createElement('tr');
+    var nome = celula('nome', '');
+    var estado = elemento('td');
+    estado.appendChild(elemento('span', 'estado', ''));
+    var frames = celula('', '');
+    var data = celula('', '');
+    var motivo = celula('motivo', '');
+    var acao = elemento('td');
+    var botao = elemento('button', 'baixar', 'Baixar');
+    botao.type = 'button';
+    botao.addEventListener('click', function () { baixar(tr.dataset.id, botao); });
+    acao.appendChild(botao);
+    [nome, estado, frames, data, motivo, acao].forEach(function (c) { tr.appendChild(c); });
+    return tr;
+  }
+
+  function definirTexto(no, texto) {
+    if (no.textContent !== texto) { no.textContent = texto; }
+  }
+
+  function preencherLinha(tr, video) {
+    var c = tr.children;
+    tr.dataset.id = video.id;
+    definirTexto(c[0], video.originalFilename || '');
+    var selo = c[1].firstChild;
+    var classe = 'estado ' + (ESTADOS[video.status] ? video.status : '');
+    if (selo.className !== classe) { selo.className = classe; }
+    definirTexto(selo, ESTADOS[video.status] || String(video.status));
+    definirTexto(c[2], video.frameCount === null || video.frameCount === undefined ? '' : String(video.frameCount));
+    definirTexto(c[3], formatarData(video.createdAt));
+    definirTexto(c[4], video.errorMessage || '');
+    c[5].firstChild.classList.toggle('oculto', video.status !== 'COMPLETED');
+  }
+
+  function desenharLista(corpo) {
+    var itens = (corpo && corpo.items) || [];
+    totalVideos = (corpo && corpo.total) || 0;
+    var corpoTabela = $('linhas');
+    var presentes = {};
+    var anterior = null;
+    itens.forEach(function (video) {
+      presentes[video.id] = true;
+      var tr = linhasPorId[video.id];
+      if (!tr) { tr = criarLinha(video); linhasPorId[video.id] = tr; }
+      preencherLinha(tr, video);
+      // Reordena só o que mudou de lugar, para não piscar nem perder o foco.
+      var esperado = anterior ? anterior.nextSibling : corpoTabela.firstChild;
+      if (tr !== esperado) { corpoTabela.insertBefore(tr, esperado); }
+      anterior = tr;
+    });
+    Object.keys(linhasPorId).forEach(function (id) {
+      if (!presentes[id]) { linhasPorId[id].remove(); delete linhasPorId[id]; }
+    });
+    var vazio = itens.length === 0;
+    $('tabela').classList.toggle('oculto', vazio);
+    $('lista-vazia').classList.toggle('oculto', !vazio);
+    var ultimaPagina = Math.max(0, Math.ceil(totalVideos / TAMANHO_PAGINA) - 1);
+    $('pagina-atual').textContent = 'Página ' + (pagina + 1) + ' de ' + (ultimaPagina + 1) + ' (' + totalVideos + ' vídeos)';
+    $('anterior').disabled = pagina <= 0;
+    $('proxima').disabled = pagina >= ultimaPagina;
+  }
+
+  function atualizarLista() {
+    if (!sessao || carregando) { return; }
+    carregando = true;
+    fetch('/api/videos?page=' + pagina + '&size=' + TAMANHO_PAGINA, { headers: cabecalhoAuth() })
+      .then(function (resposta) {
+        if (resposta.status === 401) { sessaoExpirou(); return null; }
+        return json(resposta).then(function (corpo) {
+          if (resposta.status !== 200) { throw new Error(mensagemDe(resposta, corpo)); }
+          return corpo;
+        });
+      })
+      .then(function (corpo) { if (corpo && sessao) { desenharLista(corpo); } })
+      .catch(function (erro) { aviso('erro', 'Não foi possível atualizar a lista: ' + (erro && erro.message ? erro.message : 'sem conexão.')); })
+      .then(function () { carregando = false; });
+  }
+
+  function iniciarAtualizacao() {
+    pararAtualizacao();
+    temporizador = setInterval(function () { if (!document.hidden) { atualizarLista(); } }, INTERVALO_MS);
+  }
+  function pararAtualizacao() {
+    if (temporizador) { clearInterval(temporizador); temporizador = null; }
+  }
+
+  // ---------- download ----------
+  function nomeDoCabecalho(cabecalho, padrao) {
+    if (!cabecalho) { return padrao; }
+    var estendido = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(cabecalho);
+    if (estendido) {
+      try { return decodeURIComponent(estendido[1].trim()); } catch (e) { /* cai para o nome simples */ }
+    }
+    var simples = /filename\s*=\s*"([^"]*)"/i.exec(cabecalho) || /filename\s*=\s*([^;]+)/i.exec(cabecalho);
+    return simples ? simples[1].trim() : padrao;
+  }
+
+  function baixar(id, botao) {
+    botao.disabled = true;
+    fetch('/api/videos/' + encodeURIComponent(id) + '/download', { headers: cabecalhoAuth() })
+      .then(function (resposta) {
+        if (resposta.status === 401) { sessaoExpirou(); return null; }
+        if (resposta.status !== 200) {
+          return json(resposta).then(function (corpo) { throw new Error(mensagemDe(resposta, corpo)); });
+        }
+        var nome = nomeDoCabecalho(resposta.headers.get('Content-Disposition'), 'frames.zip');
+        return resposta.blob().then(function (blob) { return { blob: blob, nome: nome }; });
+      })
+      .then(function (arquivo) {
+        if (!arquivo) { return; }
+        var url = URL.createObjectURL(arquivo.blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = arquivo.nome;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      })
+      .catch(function (erro) { aviso('erro', 'Não foi possível baixar: ' + (erro && erro.message ? erro.message : 'sem conexão.')); })
+      .then(function () { botao.disabled = false; });
+  }
+
+  // ---------- ligações ----------
+  $('aba-entrar').addEventListener('click', function () { definirModo(false); });
+  $('aba-cadastrar').addEventListener('click', function () { definirModo(true); });
+  $('form-acesso').addEventListener('submit', enviarAcesso);
+  $('form-envio').addEventListener('submit', enviarVideos);
+  $('sair').addEventListener('click', function () { sair(null); });
+  $('anterior').addEventListener('click', function () { if (pagina > 0) { pagina -= 1; atualizarLista(); } });
+  $('proxima').addEventListener('click', function () { pagina += 1; atualizarLista(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { atualizarLista(); } });
+
+  var anterior = restaurar();
+  if (anterior && anterior.token) { entrar(anterior); }
+})();
+</script>
+</body>
+</html>

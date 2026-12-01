@@ -30,6 +30,19 @@ docker build -f services/auth-service/Dockerfile -t fiapx-auth-service:dev .   #
 O CI (`.github/workflows/ci.yml`) tem os checks `ci / build` (testes, cobertura e Sonar) e `ci / images`
 (resume o build das quatro imagens, `imagem / <serviço>`).
 
+## Como rodar no kind
+
+Requer Docker (8 GiB de memória), `kind`, `kubectl`, `curl`, `openssl` e `python3`. No Windows, rodar os scripts no Git Bash.
+
+```bash
+infra/local/up.sh               # plataforma: PostgreSQL, RabbitMQ, armazenamento S3 e Mailpit
+scripts/deploy-kind.sh all      # build, load, apply, wait e smoke dos cinco componentes (tag = SHA curto)
+python3 e2e/fluxo_completo.py   # cadastro, envio, processamento, download, e-mail de erro: termina com OK (9/9)
+```
+
+Tela e API em <http://localhost:30090> (`/` e `/api`); e-mails de teste em <http://localhost:30092>.
+`scripts/deploy-kind.sh` aceita também `build`, `load`, `apply`, `wait`, `smoke`, `rollback` e `diagnose`.
+
 ## Desenvolvimento
 
 `gradle/verification-metadata.xml` guarda o SHA-256 de tudo o que o Gradle baixa. Ao adicionar ou mudar

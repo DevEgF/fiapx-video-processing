@@ -2,7 +2,7 @@
 
 Cluster kind `fiapx` (contexto `kind-fiapx`, namespace `fiapx`) com PostgreSQL, RabbitMQ,
 armazenamento S3 (SeaweedFS) e Mailpit, todos com volume persistente, exceto o Mailpit.
-Os serviços da aplicação entram depois, por cima desta plataforma.
+Os serviços da aplicação e a borda entram depois, por cima desta plataforma: `scripts/deploy-kind.sh all`.
 
 ## Pré-requisitos
 
@@ -36,7 +36,7 @@ No host, só em 127.0.0.1:
 
 | Porta | Uso |
 |---|---|
-| 30090 | borda (tela e API); reservada |
+| 30090 | borda (tela em `/` e API em `/api`); implantada por `scripts/deploy-kind.sh` |
 | 30091 | painel e API de management do RabbitMQ (usuário `fiapx`) |
 | 30092 | Mailpit (interface e API) |
 | 30093 | Grafana; reservada |
