@@ -2,6 +2,7 @@ package com.fiapx.notification.infrastructure
 
 import com.fiapx.notification.application.NotifyFailureUseCase
 import com.fiapx.notification.infrastructure.messaging.ConsumerErrorHandler
+import com.fiapx.notification.infrastructure.persistence.JdbcNotificationRepository
 import com.fiapx.notification.infrastructure.messaging.FailureNotificationListener
 import com.fiapx.notification.infrastructure.messaging.MessageRetry
 import com.fiapx.notification.support.Eventually
@@ -39,6 +40,7 @@ class NotificationFlowIT : IntegrationTest() {
 	private val retryLogger = MessageRetry::class.java.name
 	private val listenerLogger = FailureNotificationListener::class.java.name
 	private val useCaseLogger = NotifyFailureUseCase::class.java.name
+	private val repositoryLogger = JdbcNotificationRepository::class.java.name
 	private val errorHandlerLogger = ConsumerErrorHandler::class.java.name
 
 	@BeforeEach
@@ -243,6 +245,96 @@ class NotificationFlowIT : IntegrationTest() {
 
 		assertEquals(malformed.size, logs.count { it.formattedMessage.startsWith("notification.malformed") })
 		assertTrue(logs.none { it.formattedMessage.startsWith("message.") || it.formattedMessage == "consumer.unexpected" })
+		assertTrue(TestHooks.attempts.isEmpty())
+		assertEquals(0, rabbit.depth("video.notification"))
+		assertEquals(0, rabbit.depth("video.notification.dlq"))
+	}
+
+	/**
+	 * Uma conexão própria do teste, fora do pool e fora da transação do envio (o hook roda na thread do consumidor, e o
+	 * `jdbc` da aplicação entraria na mesma transação).
+	 */
+	private fun <T> onOtherConnection(block: (java.sql.Connection) -> T): T = TestInfrastructure.postgres.let {
+		java.sql.DriverManager.getConnection(it.jdbcUrl, it.username, it.password).use(block)
+	}
+
+	/** Derruba a sessão do PostgreSQL que está com a transação do envio aberta: o commit falha de verdade. */
+	private fun killTransactionSession() = onOtherConnection { connection ->
+		val killed = mutableListOf<Boolean>()
+		connection.createStatement().executeQuery(
+			"""
+			SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+			WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'idle in transaction'
+			  AND query ILIKE '%INSERT INTO notifications%'
+			""",
+		).use { while (it.next()) killed += it.getBoolean(1) }
+		check(killed == listOf(true)) { "esperava derrubar exatamente a sessão do envio: $killed" }
+	}
+
+	@Test
+	fun `when the commit fails after the e-mail was sent there is no second e-mail, the row is recorded and the message is acknowledged`() {
+		val event = TestEvents.failed()
+		TestHooks.afterSend.set(::killTransactionSession)
+
+		LogCapture.capturing(useCaseLogger, retryLogger) { logs ->
+			publish(TestEvents.payload(event))
+			Eventually.await("o tratamento da mensagem não terminou") { logs.events.isNotEmpty() }
+			// Depois do primeiro desfecho, dá tempo de uma repetição indevida aparecer (a espera local é zero nos testes).
+			Eventually.await("a fila não esvaziou") { rabbit.depth("video.notification") == 0 }
+		}
+
+		assertEquals(1, smtp.await(event.userEmail).size)
+		assertEquals(1, TestHooks.attempts.count { it == event.userEmail })
+		assertEquals(1, rows(event.videoId).size)
+		awaitNoReadyMessages()
+		assertEquals(0, rabbit.depth("video.notification.dlq"))
+	}
+
+	@Test
+	fun `when not even the later recording works there is still one e-mail, an error with the video id and the message is acknowledged`() {
+		val event = TestEvents.failed()
+		TestHooks.afterSend.set {
+			killTransactionSession()
+			onOtherConnection { it.createStatement().execute("ALTER TABLE notifications RENAME TO notifications_fora") }
+		}
+
+		try {
+			val logs = LogCapture.capturing(useCaseLogger, repositoryLogger, retryLogger) { capture ->
+				publish(TestEvents.payload(event))
+				Eventually.await("a falha de gravação não foi registrada") {
+					capture.events.any { it.formattedMessage.startsWith("notification.sent-unrecorded") }
+				}
+				awaitNoReadyMessages()
+				capture.events
+			}
+			val error = logs.single { it.formattedMessage.startsWith("notification.sent-unrecorded") }
+			assertEquals("ERROR", error.level.toString())
+			assertTrue(event.videoId.toString() in error.formattedMessage)
+			assertTrue(event.userEmail !in error.formattedMessage)
+		} finally {
+			jdbc.sql("ALTER TABLE IF EXISTS notifications_fora RENAME TO notifications").update()
+		}
+
+		assertEquals(1, smtp.await(event.userEmail).size)
+		assertEquals(1, TestHooks.attempts.count { it == event.userEmail })
+		assertTrue(rows(event.videoId).isEmpty())
+		assertEquals(0, rabbit.depth("video.notification.dlq"))
+	}
+
+	@Test
+	fun `an unexpected exception that escapes the consumer is logged by the container error handler and the message goes to the DLQ without looping`() {
+		val event = TestEvents.failed()
+		TestHooks.parseFailure.set(IllegalStateException("defeito simulado"))
+
+		val logs = LogCapture.capturing(errorHandlerLogger, retryLogger) { capture ->
+			publish(TestEvents.payload(event))
+			assertEquals(1, rabbit.awaitMessages("video.notification.dlq", 1).size)
+			capture.events
+		}
+
+		val unexpected = logs.single { it.formattedMessage == "consumer.unexpected" }
+		assertEquals("ERROR", unexpected.level.toString())
+		assertTrue(unexpected.throwableProxy != null)
 		assertTrue(TestHooks.attempts.isEmpty())
 		assertEquals(0, rabbit.depth("video.notification"))
 		assertEquals(0, rabbit.depth("video.notification.dlq"))

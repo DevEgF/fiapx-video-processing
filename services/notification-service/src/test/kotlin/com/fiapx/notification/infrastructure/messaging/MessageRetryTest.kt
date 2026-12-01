@@ -1,6 +1,12 @@
 package com.fiapx.notification.infrastructure.messaging
 
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
+import com.fiapx.notification.domain.EmailMessage
+import com.fiapx.notification.infrastructure.mail.SmtpEmailSender
 import com.fiapx.notification.support.LogCapture
+import com.fiapx.notification.support.StubSmtpServer
+import org.springframework.mail.javamail.JavaMailSenderImpl
+import kotlin.test.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.amqp.AmqpRejectAndDontRequeueException
@@ -67,7 +73,7 @@ class MessageRetryTest {
 
 		assertEquals(3, calls)
 		assertEquals(listOf(1L, 3L), sleeps.map { it.seconds })
-		assertTrue(failure.cause is DataAccessResourceFailureException)
+		assertTrue("DataAccessResourceFailureException: banco fora" in failure.cause.toString())
 	}
 
 	@Test
@@ -98,7 +104,8 @@ class MessageRetryTest {
 					throw defect
 				}
 			}
-			assertSame(defect, thrown.cause)
+			assertEquals(defect.toString(), thrown.cause.toString())
+			assertSame(defect.stackTrace.first(), thrown.cause!!.stackTrace.first())
 			logs.events
 		}
 
@@ -106,7 +113,7 @@ class MessageRetryTest {
 		assertTrue(sleeps.isEmpty())
 		val event = events.single()
 		assertEquals("ERROR", event.level.toString())
-		assertEquals(IllegalStateException::class.java.name, event.throwableProxy.className)
+		assertEquals(defect.toString(), event.throwableProxy.message)
 	}
 
 	@Test
@@ -118,6 +125,27 @@ class MessageRetryTest {
 		}
 
 		assertTrue(sleeps.isEmpty())
+	}
+
+	@Test
+	fun `a refused recipient never puts the address in the log or in the exceptions that carry the failure`() {
+		val address = "destinatario.secreto@fiapx.test"
+		StubSmtpServer("220 stub", { "550 5.1.1 <$it>: Recipient address rejected: User unknown" }).use { server ->
+			val sender = SmtpEmailSender(JavaMailSenderImpl().apply { host = "127.0.0.1"; port = server.port }, "nao-responda@fiapx.local")
+
+			LogCapture.capturing(logger) { logs ->
+				val thrown = assertThrows<AmqpRejectAndDontRequeueException> {
+					retry.run("teste") { sender.send(EmailMessage(address, "assunto", "corpo")) }
+				}
+
+				val everything = logs.events.joinToString("\n") {
+					it.formattedMessage + "\n" + ThrowableProxyUtil.asString(it.throwableProxy)
+				} + "\n" + generateSequence<Throwable>(thrown) { it.cause }.joinToString("\n") { it.toString() }
+				assertTrue(logs.events.any { it.level.toString() == "ERROR" && it.throwableProxy != null })
+				assertFalse(address in everything, everything)
+				assertFalse("destinatario" in everything, everything)
+			}
+		}
 	}
 
 	@Test

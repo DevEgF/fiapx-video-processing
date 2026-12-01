@@ -1,5 +1,6 @@
 package com.fiapx.notification.infrastructure.messaging
 
+import com.fiapx.notification.infrastructure.LogSafety
 import org.slf4j.LoggerFactory
 import org.springframework.amqp.AmqpRejectAndDontRequeueException
 import org.springframework.amqp.ImmediateRequeueAmqpException
@@ -20,7 +21,7 @@ class ConsumerErrorHandler : ErrorHandler {
 			if (cause is AmqpRejectAndDontRequeueException || cause is ImmediateRequeueAmqpException) return
 			cause = cause.cause
 		}
-		log.error("consumer.unexpected", failure)
+		log.error("consumer.unexpected", LogSafety.safe(failure))
 	}
 
 	private companion object {

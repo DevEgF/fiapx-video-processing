@@ -15,5 +15,9 @@ dependencies {
 	testImplementation(libs.spring.boot.testcontainers)
 	testImplementation(libs.testcontainers.postgresql)
 	testImplementation(libs.testcontainers.rabbitmq)
-	testImplementation(libs.greenmail)
+	// O GreenMail traz o pacote completo do Jakarta Mail (as mesmas classes do angus-mail do starter) e o JUnit 4: fora do classpath.
+	testImplementation(libs.greenmail) {
+		exclude(group = "org.eclipse.angus", module = "jakarta.mail")
+		exclude(group = "junit", module = "junit")
+	}
 }

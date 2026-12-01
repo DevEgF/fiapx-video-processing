@@ -1,5 +1,6 @@
 package com.fiapx.notification.infrastructure.messaging
 
+import com.fiapx.notification.infrastructure.LogSafety
 import org.slf4j.LoggerFactory
 import org.springframework.amqp.AmqpRejectAndDontRequeueException
 import org.springframework.amqp.ImmediateRequeueAmqpException
@@ -28,15 +29,16 @@ class MessageRetry(
 				return block()
 			} catch (failure: Exception) {
 				if (!TransientFailures.isTransient(failure)) {
-					log.error("message.failed {} reason={}", description, failure.toString(), failure)
-					throw AmqpRejectAndDontRequeueException("$description: falha sem conserto por nova tentativa", failure)
+					val safe = LogSafety.safe(failure)
+					log.error("message.failed {} reason={}", description, safe.toString(), safe)
+					throw AmqpRejectAndDontRequeueException("$description: falha sem conserto por nova tentativa", safe)
 				}
 				if (attempt == attempts) {
-					log.warn("message.requeued {} attempts={} reason={}", description, attempts, failure.toString())
-					throw ImmediateRequeueAmqpException("$description: falha transitória depois de $attempts tentativas", failure)
+					log.warn("message.requeued {} attempts={} reason={}", description, attempts, LogSafety.mask(failure.toString()))
+					throw ImmediateRequeueAmqpException("$description: falha transitória depois de $attempts tentativas", LogSafety.safe(failure))
 				}
 				val delay = delays[attempt - 1]
-				log.warn("message.retry {} attempt={} of={} waitMs={} reason={}", description, attempt, attempts, delay.toMillis(), failure.toString())
+				log.warn("message.retry {} attempt={} of={} waitMs={} reason={}", description, attempt, attempts, delay.toMillis(), LogSafety.mask(failure.toString()))
 				try {
 					sleeper(delay)
 				} catch (interrupted: InterruptedException) {

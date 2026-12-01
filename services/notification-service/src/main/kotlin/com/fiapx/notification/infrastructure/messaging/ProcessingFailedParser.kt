@@ -11,9 +11,9 @@ import java.time.format.DateTimeParseException
  * `videoId` e `userId` em UUID canônico; `userEmail` um único endereço plausível (sem vírgula, espaço nem quebra de linha).
  * Chaves a mais são ignoradas.
  */
-class ProcessingFailedParser(private val jsonMapper: JsonMapper) {
+open class ProcessingFailedParser(private val jsonMapper: JsonMapper) {
 
-	fun parse(body: ByteArray): ProcessingFailed {
+	open fun parse(body: ByteArray): ProcessingFailed {
 		val fields = MessageFields.of(jsonMapper, body)
 		val email = fields.text("userEmail", MAX_EMAIL_LENGTH)
 		if (!EMAIL.matches(email)) throw MalformedMessageException("campo userEmail não é um endereço de e-mail único e válido")

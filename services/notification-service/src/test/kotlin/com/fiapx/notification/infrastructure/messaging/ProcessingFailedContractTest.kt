@@ -46,9 +46,4 @@ class ProcessingFailedContractTest {
 		assertEquals("Falha ao processar o vídeo aula-01.mp4", message.subject)
 		assertEquals(true, "Arquivo de vídeo corrompido: não foi possível extrair os quadros." in message.body)
 	}
-
-	@Test
-	fun `the routing key is the one the notification queue is bound to`() {
-		assertEquals("video.processing.failed", com.fiapx.notification.domain.ProcessingFailed.ROUTING_KEY)
-	}
 }

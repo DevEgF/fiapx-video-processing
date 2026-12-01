@@ -39,8 +39,8 @@ class WiringConfiguration {
 	fun clock(): Clock = Clock.systemUTC()
 
 	@Bean
-	fun notificationRepository(jdbc: JdbcClient, transactions: TransactionTemplate): NotificationRepository =
-		JdbcNotificationRepository(jdbc, transactions)
+	fun notificationRepository(jdbc: JdbcClient, transactions: TransactionTemplate, messaging: MessagingProperties): NotificationRepository =
+		JdbcNotificationRepository(jdbc, transactions, messaging.recordDelays)
 
 	@Bean
 	fun emailSender(mailSender: JavaMailSender, properties: MailProperties): EmailSender =
@@ -57,8 +57,11 @@ class WiringConfiguration {
 	fun messageRetry(properties: MessagingProperties) = MessageRetry(properties.retryDelays)
 
 	@Bean
-	fun failureNotificationListener(jsonMapper: JsonMapper, useCase: NotifyFailureUseCase, retry: MessageRetry) =
-		FailureNotificationListener(ProcessingFailedParser(jsonMapper), useCase, retry)
+	fun processingFailedParser(jsonMapper: JsonMapper) = ProcessingFailedParser(jsonMapper)
+
+	@Bean
+	fun failureNotificationListener(parser: ProcessingFailedParser, useCase: NotifyFailureUseCase, retry: MessageRetry) =
+		FailureNotificationListener(parser, useCase, retry)
 
 	/**
 	 * O consumidor decide sozinho o destino de cada mensagem (confirmar, rejeitar sem voltar à fila, devolver à fila) e já

@@ -2,6 +2,9 @@ package com.fiapx.notification.support
 
 import com.fiapx.notification.domain.EmailMessage
 import com.fiapx.notification.domain.EmailSender
+import com.fiapx.notification.domain.ProcessingFailed
+import com.fiapx.notification.infrastructure.messaging.ProcessingFailedParser
+import tools.jackson.databind.json.JsonMapper
 import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
@@ -25,10 +28,18 @@ object TestHooks {
 	/** Se armado, chamado no início de cada envio (para parar uma entrega no meio da transação). */
 	val beforeSend = AtomicReference<((EmailMessage) -> Unit)?>(null)
 
+	/** Se armado, chamado uma só vez depois de um envio que **deu certo** (para quebrar a transação depois do envio). */
+	val afterSend = AtomicReference<(() -> Unit)?>(null)
+
+	/** Se armado, a próxima leitura de uma mensagem falha com esta exceção (um defeito que escapa do consumidor). */
+	val parseFailure = AtomicReference<RuntimeException?>(null)
+
 	fun reset() {
 		attempts.clear()
 		failures.set(0)
 		beforeSend.set(null)
+		afterSend.set(null)
+		parseFailure.set(null)
 	}
 
 	internal fun intercept(message: EmailMessage) {
@@ -46,6 +57,14 @@ private class HookedEmailSender(private val delegate: EmailSender) : EmailSender
 	override fun send(message: EmailMessage) {
 		TestHooks.intercept(message)
 		delegate.send(message)
+		TestHooks.afterSend.getAndSet(null)?.invoke()
+	}
+}
+
+private class HookedParser(private val delegate: ProcessingFailedParser) : ProcessingFailedParser(JsonMapper.builder().build()) {
+	override fun parse(body: ByteArray): ProcessingFailed {
+		TestHooks.parseFailure.getAndSet(null)?.let { throw it }
+		return delegate.parse(body)
 	}
 }
 
@@ -58,7 +77,11 @@ class TestHooksConfiguration {
 		@JvmStatic
 		fun testHooksPostProcessor(): BeanPostProcessor = object : BeanPostProcessor {
 			override fun postProcessAfterInitialization(bean: Any, beanName: String): Any =
-				if (beanName == "emailSender" && bean is EmailSender) HookedEmailSender(bean) else bean
+				when {
+					beanName == "emailSender" && bean is EmailSender -> HookedEmailSender(bean)
+					beanName == "processingFailedParser" && bean is ProcessingFailedParser -> HookedParser(bean)
+					else -> bean
+				}
 		}
 	}
 }

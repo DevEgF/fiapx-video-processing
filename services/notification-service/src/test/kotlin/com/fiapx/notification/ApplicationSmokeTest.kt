@@ -3,7 +3,7 @@ package com.fiapx.notification
 import com.fiapx.notification.support.IntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.core.env.Environment
+import org.springframework.boot.health.actuate.endpoint.HealthEndpointGroups
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class ApplicationSmokeTest : IntegrationTest() {
 
 	@Autowired
-	private lateinit var environment: Environment
+	private lateinit var healthGroups: HealthEndpointGroups
 
 	@Test
 	fun `liveness and readiness report UP`() {
@@ -24,10 +24,12 @@ class ApplicationSmokeTest : IntegrationTest() {
 
 	@Test
 	fun `readiness depends on the database only, not on the broker or the mail server`() {
-		val included = environment.getRequiredProperty("management.endpoint.health.group.readiness.include").split(",")
+		val readiness = checkNotNull(healthGroups.get("readiness"))
 
-		assertEquals(listOf("readinessState", "db"), included)
-		assertFalse(environment.getRequiredProperty("management.health.mail.enabled").toBoolean())
+		assertTrue(readiness.isMember("db"))
+		assertTrue(readiness.isMember("readinessState"))
+		assertFalse(readiness.isMember("rabbit"))
+		assertFalse(readiness.isMember("mail"))
 	}
 
 	@Test

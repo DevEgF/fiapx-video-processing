@@ -37,6 +37,19 @@ class ConsumerErrorHandlerTest {
 
 		val event = events.single()
 		assertEquals("ERROR", event.level.toString())
-		assertEquals(ListenerExecutionFailedException::class.java.name, assertNotNull(event.throwableProxy).className)
+		assertTrue("ListenerExecutionFailedException" in assertNotNull(event.throwableProxy).message)
+		assertTrue("defeito inesperado" in event.throwableProxy.cause.message)
+	}
+
+	@Test
+	fun `an e-mail address in the failure does not reach the log`() {
+		val events = LogCapture.capturing(logger) { logs ->
+			handler.handleError(wrapped(IllegalStateException("falha para ana.souza@example.com")))
+			logs.events
+		}
+
+		val text = events.joinToString("\n") { it.formattedMessage + ch.qos.logback.classic.spi.ThrowableProxyUtil.asString(it.throwableProxy) }
+		assertTrue("ana.souza" !in text, text)
+		assertTrue("IllegalStateException" in text)
 	}
 }

@@ -1,5 +1,10 @@
 package com.fiapx.notification.infrastructure.messaging
 
+import com.fiapx.notification.domain.EmailMessage
+import com.fiapx.notification.infrastructure.mail.SmtpEmailSender
+import com.fiapx.notification.support.StubSmtpServer
+import org.junit.jupiter.api.assertThrows
+import org.springframework.mail.javamail.JavaMailSenderImpl
 import jakarta.mail.AuthenticationFailedException
 import jakarta.mail.MessagingException
 import jakarta.mail.SendFailedException
@@ -57,6 +62,19 @@ class TransientFailuresTest {
 		assertFalse(TransientFailures.isTransient(sendFailure(SMTPSendFailedException("DATA", 554, "recusado", null, null, null, null))))
 		assertFalse(TransientFailures.isTransient(sendFailure(SMTPAddressFailedException(address, "RCPT TO", 550, "não existe"))))
 		assertFalse(TransientFailures.isTransient(sendFailure(SendFailedException("endereço inválido"))))
+	}
+
+	@Test
+	fun `a server that refuses the greeting with 421 is transient, as is one that just started`() {
+		val failure = StubSmtpServer("421 4.3.2 Service not available").use { server ->
+			val sender = SmtpEmailSender(
+				JavaMailSenderImpl().apply { host = "127.0.0.1"; port = server.port },
+				"nao-responda@fiapx.local",
+			)
+			assertThrows<MailSendException> { sender.send(EmailMessage("ana@example.com", "assunto", "corpo")) }
+		}
+
+		assertTrue(TransientFailures.isTransient(failure), failure.toString())
 	}
 
 	@Test

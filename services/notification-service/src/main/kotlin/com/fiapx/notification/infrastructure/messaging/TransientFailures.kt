@@ -25,6 +25,10 @@ internal object TransientFailures {
 	fun isTransient(failure: Throwable): Boolean {
 		val chain = chainOf(failure)
 		if (chain.any { it is MailAuthenticationException || it is AuthenticationFailedException }) return false
+		// Falha na etapa de conexão (o JavaMailSenderImpl embrulha a MessagingException do `connect` sem lista de mensagens
+		// falhas): servidor que acabou de subir, que limita taxa ou que recusa a saudação com 4xx. Recusa de endereço (5xx)
+		// é falha por mensagem e não entra aqui.
+		if (chain.any { it is MailSendException && it.cause is MessagingException }) return true
 		return chain.any(::isTransientLink)
 	}
 

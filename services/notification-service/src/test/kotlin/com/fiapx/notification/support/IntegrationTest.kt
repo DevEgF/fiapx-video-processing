@@ -52,6 +52,7 @@ abstract class IntegrationTest {
 			registry.add("spring.mail.port") { TestInfrastructure.smtp.port }
 			// Sem espera entre as tentativas locais (em produção, 1 s e 3 s).
 			registry.add("app.messaging.retry-delays") { "0s,0s" }
+			registry.add("app.messaging.record-delays") { "0s,0s" }
 		}
 	}
 }
