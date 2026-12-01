@@ -41,6 +41,8 @@ class NotificationFlowIT : IntegrationTest() {
 	private val listenerLogger = FailureNotificationListener::class.java.name
 	private val useCaseLogger = NotifyFailureUseCase::class.java.name
 	private val repositoryLogger = JdbcNotificationRepository::class.java.name
+	/** Avisos esperados do driver e do gerenciador de transação quando a sessão é derrubada de propósito. */
+	private val connectionLoggers = arrayOf("com.zaxxer.hikari.pool.ProxyConnection", "org.springframework.jdbc.support.JdbcTransactionManager")
 	private val errorHandlerLogger = ConsumerErrorHandler::class.java.name
 
 	@BeforeEach
@@ -276,12 +278,16 @@ class NotificationFlowIT : IntegrationTest() {
 		val event = TestEvents.failed()
 		TestHooks.afterSend.set(::killTransactionSession)
 
-		LogCapture.capturing(useCaseLogger, retryLogger) { logs ->
+		val logs = LogCapture.capturing(useCaseLogger, retryLogger, repositoryLogger, *connectionLoggers) { capture ->
 			publish(TestEvents.payload(event))
-			Eventually.await("o tratamento da mensagem não terminou") { logs.events.isNotEmpty() }
+			Eventually.await("o tratamento da mensagem não terminou") { capture.events.any { it.formattedMessage.startsWith("notification.sent") } }
 			// Depois do primeiro desfecho, dá tempo de uma repetição indevida aparecer (a espera local é zero nos testes).
 			Eventually.await("a fila não esvaziou") { rabbit.depth("video.notification") == 0 }
+			capture.events
 		}
+
+		assertEquals(1, logs.count { it.formattedMessage.startsWith("notification.commit-failed") && it.level.toString() == "WARN" })
+		assertTrue(logs.none { it.formattedMessage.startsWith("message.") })
 
 		assertEquals(1, smtp.await(event.userEmail).size)
 		assertEquals(1, TestHooks.attempts.count { it == event.userEmail })
@@ -299,7 +305,7 @@ class NotificationFlowIT : IntegrationTest() {
 		}
 
 		try {
-			val logs = LogCapture.capturing(useCaseLogger, repositoryLogger, retryLogger) { capture ->
+			val logs = LogCapture.capturing(useCaseLogger, repositoryLogger, retryLogger, *connectionLoggers) { capture ->
 				publish(TestEvents.payload(event))
 				Eventually.await("a falha de gravação não foi registrada") {
 					capture.events.any { it.formattedMessage.startsWith("notification.sent-unrecorded") }
