@@ -1,0 +1,31 @@
+# Configuração não sensível do notification-service. As senhas vêm dos Secrets postgres-credentials e
+# rabbitmq-credentials (criados por infra/local/secrets.sh), só por secretKeyRef no Deployment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notification-service-config
+  labels:
+    app.kubernetes.io/name: notification-service
+data:
+  SERVER_PORT: "8080"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/notification"
+  SPRING_DATASOURCE_USERNAME: "notification"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  SPRING_RABBITMQ_HOST: "rabbitmq"
+  SPRING_RABBITMQ_PORT: "5672"
+  SPRING_RABBITMQ_USERNAME: "fiapx"
+  # Servidor de e-mail: o Mailpit do cluster (interface em http://localhost:30092), sem autenticação nem TLS: ele guarda
+  # os e-mails para consulta e não entrega nada para fora.
+  #
+  # Para usar um servidor SMTP real, troque SPRING_MAIL_HOST e SPRING_MAIL_PORT pelos do provedor e acrescente:
+  #   SPRING_MAIL_USERNAME: "<usuário do provedor>"
+  #   SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+  #   SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+  # A credencial do provedor não vai neste arquivo: crie um Secret e entre com ela no Deployment por secretKeyRef (como
+  # já é feito com as do banco e do RabbitMQ), na variável SPRING_MAIL_PASSWORD. O remetente é APP_MAIL_FROM, e o provedor
+  # costuma exigir um endereço do domínio dele.
+  SPRING_MAIL_HOST: "mailpit"
+  SPRING_MAIL_PORT: "1025"
+  APP_MAIL_FROM: "nao-responda@fiapx.local"
+  # Fuso da data do evento no corpo do e-mail.
+  APP_MAIL_ZONE: "America/Sao_Paulo"
