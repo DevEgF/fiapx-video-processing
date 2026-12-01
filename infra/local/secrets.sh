@@ -38,7 +38,7 @@ gen_password() { openssl rand -hex 24; }
 gen_access_key() { openssl rand -hex 10; }
 
 
-for key in POSTGRES_PASSWORD AUTH_DB_PASSWORD VIDEO_DB_PASSWORD NOTIFICATION_DB_PASSWORD RABBITMQ_PASSWORD STORAGE_SECRET_KEY; do
+for key in POSTGRES_PASSWORD AUTH_DB_PASSWORD VIDEO_DB_PASSWORD NOTIFICATION_DB_PASSWORD RABBITMQ_PASSWORD STORAGE_SECRET_KEY GRAFANA_ADMIN_PASSWORD; do
   ensure_value "$key" gen_password
 done
 ensure_value STORAGE_ACCESS_KEY gen_access_key
@@ -84,6 +84,9 @@ apply_secret rabbitmq-credentials --from-env-file="$TMP_DIR/rabbitmq"
   printf 'STORAGE_SECRET_KEY=%s\n' "$(get_value STORAGE_SECRET_KEY)"
 } > "$TMP_DIR/storage"
 apply_secret storage-credentials --from-env-file="$TMP_DIR/storage"
+
+printf 'GRAFANA_ADMIN_PASSWORD=%s\n' "$(get_value GRAFANA_ADMIN_PASSWORD)" > "$TMP_DIR/grafana"
+apply_secret grafana-credentials --from-env-file="$TMP_DIR/grafana"
 
 get_value JWT_PRIVATE_KEY_B64 | openssl base64 -d -A > "$TMP_DIR/private.pem"
 get_value JWT_PUBLIC_KEY_B64 | openssl base64 -d -A > "$TMP_DIR/public.pem"

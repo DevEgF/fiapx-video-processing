@@ -23,3 +23,5 @@ data:
   APP_UPLOAD_MAX_SIZE: "200MB"
   # Orçamento de bytes de envios em andamento por réplica: tem de caber no emptyDir de /tmp (1Gi) do Deployment.
   APP_UPLOAD_MAX_IN_FLIGHT_BYTES: "800MB"
+  # Logs em JSON (formato Logstash do Spring Boot) só no cluster; fora dele o formato continua o texto de sempre.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: "logstash"

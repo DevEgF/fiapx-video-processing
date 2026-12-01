@@ -29,3 +29,5 @@ data:
   APP_MAIL_FROM: "nao-responda@fiapx.local"
   # Fuso da data do evento no corpo do e-mail.
   APP_MAIL_ZONE: "America/Sao_Paulo"
+  # Logs em JSON (formato Logstash do Spring Boot) só no cluster; fora dele o formato continua o texto de sempre.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: "logstash"
