@@ -6,8 +6,8 @@ metadata:
     app.kubernetes.io/name: processing-worker
     app.kubernetes.io/component: application
 spec:
-  # Uma réplica: a escala automática (1 a 4, pelo tamanho da fila) vem com o KEDA.
-  replicas: 1
+  # Sem o campo replicas, de propósito: quem decide é o ScaledObject (infra/k8s/scaling, de 1 a 4 réplicas pelo tamanho
+  # da fila). Com replicas: 1 aqui, cada kubectl apply derrubaria a escala no meio de um pico.
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
@@ -30,9 +30,10 @@ spec:
     spec:
       automountServiceAccountToken: false
       # Tempo para o contêiner de escuta terminar o que está em andamento antes do encerramento forçado. Tem de ser MAIOR
-      # que APP_WORKER_SHUTDOWN_TIMEOUT do ConfigMap (50s), que é quanto o worker espera o vídeo em andamento; a mensagem
-      # que ficar sem confirmação volta à fila de qualquer forma, mas gasta uma das 3 entregas.
-      terminationGracePeriodSeconds: 60
+      # que APP_WORKER_SHUTDOWN_TIMEOUT do ConfigMap (630s), que é quanto o worker espera o vídeo em andamento: com escala
+      # automática toda redução apaga pods, e o pior vídeo leva até 10 min (tempo máximo do ffmpeg). A mensagem que ficar
+      # sem confirmação volta à fila de qualquer forma, mas gasta uma das 3 entregas. Worker ocioso sai na hora.
+      terminationGracePeriodSeconds: 660
       securityContext:
         runAsNonRoot: true
         # Mesmo usuário da imagem (Dockerfile).

@@ -18,6 +18,10 @@ infra/local/down.sh     # apaga o cluster (e os volumes); o .env é mantido
 infra/local/secrets.sh  # só gera valores que faltam no .env e recria/atualiza os Secrets
 ```
 
+`up.sh` também instala o KEDA (namespace `keda`, versão e digests fixados no começo do script, manifesto conferido por
+SHA-256), que escala o `processing-worker` de 1 a 4 réplicas pelo tamanho de `video.process`; o `ScaledObject` é aplicado
+junto com a aplicação (`scripts/deploy-kind.sh`). A conferência 2 do `verify.sh` também exige o KEDA disponível.
+
 `up.sh` é idempotente. Os comandos `kubectl` dos scripts usam `--context kind-fiapx`.
 `verify.sh` pode rodar várias vezes: limpa o que cria e deixa as filas vazias. A conferência 7
 apaga os pods do PostgreSQL e do RabbitMQ de propósito.

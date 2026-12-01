@@ -1,0 +1,39 @@
+# Escala automática do processing-worker pelo tamanho da fila video.process (KEDA, instalado por infra/local/up.sh).
+#
+# O gatilho conta as mensagens prontas MAIS as não confirmadas (protocolo HTTP da API de management do RabbitMQ):
+# contando só as prontas, a fila zeraria enquanto os workers ainda trabalham e a escala reduziria no meio do serviço.
+# Alvo de 2 mensagens por réplica; cada pod processa 2 vídeos ao mesmo tempo (APP_WORKER_CONCURRENCY).
+#
+# Credenciais: nada de senha aqui. O usuário e a senha são lidos das variáveis do contêiner do próprio worker
+# (SPRING_RABBITMQ_USERNAME, do ConfigMap, e SPRING_RABBITMQ_PASSWORD, do Secret rabbitmq-credentials).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: processing-worker
+  labels:
+    app.kubernetes.io/name: processing-worker
+spec:
+  scaleTargetRef:
+    name: processing-worker
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 5
+  # cooldownPeriod só vale para a escala a ZERO réplicas; com mínimo 1 quem decide a volta de N para 1 é a janela de
+  # estabilização do HPA (padrão de 300 s), reduzida abaixo para 60 s. O cooldownPeriod fica por fidelidade ao plano.
+  cooldownPeriod: 60
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 60
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: http
+        host: http://rabbitmq-management:15672
+        vhostName: /
+        queueName: video.process
+        mode: QueueLength
+        value: "2"
+        usernameFromEnv: SPRING_RABBITMQ_USERNAME
+        passwordFromEnv: SPRING_RABBITMQ_PASSWORD

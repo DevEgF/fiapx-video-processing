@@ -127,14 +127,30 @@ smoke_check() {
   return 1
 }
 
+# A escala automática do worker (ScaledObject do KEDA) tem de estar Ready=True; só vale quando o worker faz parte do deploy.
+smoke_scaledobject() {
+  case " $COMPONENTS " in
+    *" processing-worker "*) ;;
+    *) return 0 ;;
+  esac
+  local pronto
+  pronto="$(kube get scaledobject processing-worker -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)"
+  if [ "$pronto" = "True" ]; then
+    return 0
+  fi
+  SMOKE_ULTIMO="scaledobject/processing-worker Ready=${pronto:-ausente} (esperado True)"
+  return 1
+}
+
 cmd_smoke() {
   local attempt=1 SMOKE_ULTIMO=""
   log "smoke test em $EDGE_URL"
   while [ "$attempt" -le "$SMOKE_ATTEMPTS" ]; do
     if smoke_check "/" 200 "FIAP X - Processador de V" \
       && smoke_check "/api/videos" 401 '"code"' \
-      && smoke_check "/healthz" 200; then
-      log "smoke ok na tentativa $attempt: tela, API (401 em JSON sem token) e /healthz"
+      && smoke_check "/healthz" 200 \
+      && smoke_scaledobject; then
+      log "smoke ok na tentativa $attempt: tela, API (401 em JSON sem token), /healthz e escala automática (ScaledObject Ready)"
       return 0
     fi
     log "tentativa $attempt/$SMOKE_ATTEMPTS: $SMOKE_ULTIMO; nova tentativa em ${SMOKE_INTERVAL}s"
