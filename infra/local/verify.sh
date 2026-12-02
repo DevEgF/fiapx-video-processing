@@ -153,6 +153,12 @@ check_queues() {
     printf '%s\n' "$policies" | grep -E "^${q}[[:space:]]" | grep -q 'delivery-limit' \
       && { DETAIL="fila $q não deveria ter policy de delivery-limit"; return 1; }
   done
+  # O KEDA lê o tamanho de video.process para escalar o worker: o operador e a API de métricas têm de estar disponíveis.
+  local d ready
+  for d in keda-operator keda-metrics-apiserver keda-admission; do
+    ready="$("${KUBECTL[@]}" -n keda get deployment "$d" -o jsonpath='{.status.availableReplicas}' 2>/dev/null || true)"
+    [ "${ready:-0}" -ge 1 ] 2>/dev/null || { DETAIL="KEDA: deployment $d indisponível (rode infra/local/up.sh)"; return 1; }
+  done
   return 0
 }
 
@@ -274,7 +280,7 @@ check_observability() {
 
 echo "Verificando a plataforma local (contexto $CONTEXT, namespace $NAMESPACE)..."
 run_check 1 "bancos auth, video e notification; cada usuário só entra no seu" check_databases
-run_check 2 "cinco filas, todas quorum, e a policy sem limite de entregas nas duas filas de eventos" check_queues
+run_check 2 "cinco filas, todas quorum, a policy sem limite de entregas nas duas filas de eventos e o KEDA disponível" check_queues
 run_check 3 "roteamento e limite: três entregas, depois video.process.dlq" check_delivery_limit
 run_check 4 "bucket $BUCKET grava, lê e apaga com credencial; sem credencial é negado" check_storage
 run_check 5 "e-mail enviado ao SMTP aparece na API do Mailpit" check_mailpit

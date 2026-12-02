@@ -9,3 +9,4 @@ resources:
   - services/processing-worker
   - services/notification-service
   - services/edge
+  - scaling

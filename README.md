@@ -55,6 +55,16 @@ scripts/deploy-kind.sh all      # build, load, apply, wait e smoke dos cinco com
 python3 e2e/fluxo_completo.py   # cadastro, envio, processamento, download, e-mail de erro: termina com OK (9/9)
 ```
 
+Prova de pico (escala automática do worker pelo KEDA, queda de um worker e do RabbitMQ no meio do serviço; precisa do
+`ffmpeg` na máquina, que gera a amostra, e leva uns 5 a 10 min):
+
+```bash
+python3 e2e/pico.py             # 40 vídeos: termina com "OK: 40/40, pico de N réplicas"
+```
+
+Cada execução grava uns 65 MB no armazenamento S3 do cluster (5 Gi, sem limpeza): dá para rodar dezenas de vezes
+antes de recriar a plataforma (`infra/local/down.sh` e `up.sh`).
+
 Tela e API em <http://localhost:30090> (`/` e `/api`); e-mails de teste em <http://localhost:30092>.
 `scripts/deploy-kind.sh` aceita também `build`, `load`, `apply`, `wait`, `smoke`, `rollback` e `diagnose`.
 
