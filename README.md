@@ -93,7 +93,7 @@ npx --yes newman@6 run postman/fiapx.postman_collection.json -e postman/kind.pos
 
 - `./gradlew check` precisa do `ffmpeg` no PATH para os testes de extração do `processing-worker`; no Windows esses testes
   dependem de recursos de processo do Unix e falham, então a verificação oficial é o CI, em Linux.
-- O teste de pico escala o worker pelo KEDA, para o RabbitMQ no meio do serviço e leva de 5 a 10 minutos. Cada execução grava
+- O teste de pico escala o worker pelo KEDA, para o RabbitMQ no meio do serviço e leva cerca de 5 minutos (medido: 4 min 20 s, com a amostra gerada na hora). Cada execução grava
   cerca de 65 MB no armazenamento do cluster (5 Gi, sem limpeza): dá para rodar dezenas de vezes antes de recriar a plataforma.
 - A coleção do Postman gera os usuários e as senhas a cada execução; rode-a inteira, na ordem, a partir da raiz do repositório
   (o envio lê `e2e/amostras/amostra-3s.mp4`). No aplicativo, aponte o diretório de trabalho para a raiz do repositório.
