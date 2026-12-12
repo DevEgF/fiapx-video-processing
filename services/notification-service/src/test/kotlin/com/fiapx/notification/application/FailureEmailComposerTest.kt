@@ -62,14 +62,14 @@ class FailureEmailComposerTest {
 
 	@Test
 	fun `control, format and separator characters are dropped from the subject and the body`() {
-		val hostile = "a\u0000b‮c​d e f\tg\u0085h.mp4"
+		val hostile = "a\u0000b\u202Ec\u200Bd\u2028e\u2029f\tg\u0085h.mp4"
 
-		val message = composer.compose(TestEvents.failed(originalFilename = hostile, reason = "x\ny‮z"))
+		val message = composer.compose(TestEvents.failed(originalFilename = hostile, reason = "x\ny\u202Ez"))
 
 		assertEquals("Falha ao processar o vídeo a b c d e f g h.mp4", message.subject)
 		assertFalse(message.body.any { it.isISOControl() && it != '\n' })
 		assertTrue("Motivo: x y z" in message.body)
-		assertFalse(message.body.contains('‮'))
+		assertFalse(message.body.contains('\u202E'))
 	}
 
 	@Test
