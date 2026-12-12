@@ -106,8 +106,26 @@ jobs:
             dockerfile: edge/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # O build baixa as dependências dentro do contêiner, sem cache entre execuções, e o Maven Central às vezes
+      # responde 429 aos runners compartilhados. O código já foi compilado e testado no job build: uma falha aqui
+      # quase sempre é de rede, então o build é repetido até três vezes, com espera crescente.
       - name: Build da imagem (sem push)
-        run: docker build -f "${{ matrix.dockerfile }}" -t "fiapx-${{ matrix.service }}:${GITHUB_SHA}" .
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          SERVICO: ${{ matrix.service }}
+        run: |
+          for tentativa in 1 2 3; do
+            if docker build -f "${DOCKERFILE}" -t "fiapx-${SERVICO}:${GITHUB_SHA}" .; then
+              exit 0
+            fi
+            if [ "${tentativa}" -lt 3 ]; then
+              espera=$((tentativa * 60))
+              echo "::warning::build da imagem falhou (tentativa ${tentativa} de 3); nova tentativa em ${espera} s"
+              sleep "${espera}"
+            fi
+          done
+          echo "::error::build da imagem falhou nas três tentativas"
+          exit 1
 
   images:
     # Nome usado como check obrigatório na proteção da main: resume a matriz de imagens.
