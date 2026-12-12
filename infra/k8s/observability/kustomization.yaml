@@ -1,0 +1,14 @@
+# Monitoramento da plataforma local: Prometheus e Grafana (namespace fiapx). Aplicado pelo infra/local/up.sh junto com a base.
+# O painel vem do arquivo dashboard-fiapx.json, empacotado num ConfigMap sem sufixo de hash (o Deployment o referencia pelo nome).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fiapx
+resources:
+  - prometheus.yaml
+  - grafana.yaml
+configMapGenerator:
+  - name: grafana-dashboard-fiapx
+    files:
+      - dashboard-fiapx.json
+generatorOptions:
+  disableNameSuffixHash: true

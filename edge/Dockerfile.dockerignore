@@ -1,0 +1,3 @@
+# Contexto da borda: só edge/ (o .dockerignore da raiz o exclui dos serviços, para o cache deles não depender da borda).
+*
+!edge

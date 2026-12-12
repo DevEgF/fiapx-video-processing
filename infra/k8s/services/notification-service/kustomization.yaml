@@ -1,0 +1,17 @@
+# Base do notification-service no kind local (namespace fiapx). Depende da plataforma de infra/k8s/base (PostgreSQL com o
+# banco notification, RabbitMQ com a topologia importada e o Mailpit como servidor de e-mail) e dos Secrets
+# postgres-credentials e rabbitmq-credentials (infra/local/secrets.sh). Não tem Service: ninguém chama o serviço, ele só
+# consome a fila. O deploy aplica um overlay temporário que só troca a tag da imagem fiapx-notification-service.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fiapx
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: fiapx
+      app.kubernetes.io/managed-by: kustomize
+    # Seletores são imutáveis: rótulos comuns entram só em metadata e nos templates dos pods.
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - configmap.yaml
+  - deployment.yaml

@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fiapx
+resources:
+  - namespace.yaml
+  - postgres/statefulset.yaml
+  - rabbitmq/statefulset.yaml
+  - storage/statefulset.yaml
+  - storage/bucket-job.yaml
+  - mailpit/deployment.yaml
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - init-databases.sql=postgres/init-databases.sql
+  - name: rabbitmq-definitions
+    files:
+      - definitions.json=rabbitmq/definitions.json
+generatorOptions:
+  disableNameSuffixHash: true

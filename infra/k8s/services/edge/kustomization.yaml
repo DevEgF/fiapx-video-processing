@@ -1,0 +1,15 @@
+# Borda (nginx + tela) no kind local (namespace fiapx). Depende de auth-service e video-service (nomes de Service
+# resolvidos quando o nginx sobe). O deploy aplica um overlay temporário que só troca a tag da imagem fiapx-edge.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fiapx
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: fiapx
+      app.kubernetes.io/managed-by: kustomize
+    # Seletores são imutáveis: rótulos comuns entram só em metadata e nos templates dos pods.
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - deployment.yaml
+  - service.yaml

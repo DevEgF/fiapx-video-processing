@@ -1,0 +1,12 @@
+# Escala automática dos componentes da aplicação (namespace fiapx). Depende do KEDA, que o infra/local/up.sh instala.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fiapx
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: fiapx
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - scaledobject.yaml

@@ -1,0 +1,1328 @@
+{
+  "info": {
+    "_postman_id": "157017d2-eb51-5f75-8c28-6d08c75ecb9b",
+    "name": "FIAP X — processamento de vídeos",
+    "description": "Mesmo roteiro de e2e/fluxo_completo.py, pela borda (baseUrl) e pelo Mailpit (mailpitUrl), com os erros do contrato. Rode a coleção inteira, na ordem: os usuários, as senhas e os tokens são gerados na execução e guardados em variáveis da coleção; nada está escrito aqui. O envio lê e2e/amostras/amostra-3s.mp4 e postman/amostras/*, relativos à raiz do repositório (no newman, `--working-dir .`).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Cadastro e login",
+      "description": "Dois usuários novos; o segundo serve para provar o isolamento.",
+      "item": [
+        {
+          "id": "3016ec86-18b1-59a2-b140-d2446dec9910",
+          "name": "Cadastrar usuário A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario A\",\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{credA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Usuários novos a cada execução: e-mail e senha são gerados aqui, nada fica escrito na coleção.",
+                  "const sorteio = () => pm.variables.replaceIn('{{$guid}}').replace(/-/g, '');",
+                  "pm.collectionVariables.set('emailA', 'postman-a-' + sorteio().slice(0, 8) + '@fiapx.test');",
+                  "pm.collectionVariables.set('credA', 'Pm' + sorteio());",
+                  "pm.collectionVariables.set('emailB', 'postman-b-' + sorteio().slice(0, 8) + '@fiapx.test');",
+                  "pm.collectionVariables.set('credB', 'Pm' + sorteio());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 sem senha na resposta', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const dados = pm.response.json();",
+                  "  pm.expect(dados.email).to.eql(pm.collectionVariables.get('emailA'));",
+                  "  pm.expect(dados).to.not.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "2931d574-c476-5be8-9980-e6b0e7c861f0",
+          "name": "Cadastrar usuário B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario B\",\n  \"email\": \"{{emailB}}\",\n  \"password\": \"{{credB}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b6bdf214-af7d-5f99-908d-3ae963616768",
+          "name": "Entrar como A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{credA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 com token Bearer de 3600 s', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const dados = pm.response.json();",
+                  "  pm.expect(dados.tokenType).to.eql('Bearer');",
+                  "  pm.expect(dados.expiresIn).to.eql(3600);",
+                  "  pm.expect(dados.accessToken).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set('tokenA', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1a3c2946-e327-5d48-9020-9ba48be26f4d",
+          "name": "Entrar como B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailB}}\",\n  \"password\": \"{{credB}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenB', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fc0428a4-cb44-545f-aecd-762bccd0b5d5",
+          "name": "Cadastro repetido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario A\",\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{credA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 EMAIL_ALREADY_REGISTERED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('EMAIL_ALREADY_REGISTERED');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "bfd0c2d2-1f08-58c5-b14f-edf11733f3dd",
+          "name": "Login com senha errada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"password\": \"{{credA}}-errada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 INVALID_CREDENTIALS', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_CREDENTIALS');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7ebd1753-29ae-5fc1-9c34-c13bbc2f20ce",
+          "name": "Cadastro com dados inválidos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"email\": \"isto-nao-e-um-email\",\n  \"password\": \"{{credB}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Envio e processamento",
+      "description": "Três envios, os três chegam a COMPLETED e o zip tem 3 PNG.",
+      "item": [
+        {
+          "id": "c6cf60f5-0ec1-5f38-8291-b539a110c027",
+          "name": "Enviar vídeo 1",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "e2e/amostras/amostra-3s.mp4"
+                }
+              ]
+            },
+            "description": "O corpo é multipart (campo `file`) e o Postman envia o Content-Length, que o serviço exige."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 e QUEUED', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(pm.response.json().status).to.eql('QUEUED');",
+                  "});",
+                  "pm.collectionVariables.set('videoId1', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "93004575-8fa7-5df3-ba6d-ef9b3435d08a",
+          "name": "Enviar vídeo 2",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "e2e/amostras/amostra-3s.mp4"
+                }
+              ]
+            },
+            "description": "O corpo é multipart (campo `file`) e o Postman envia o Content-Length, que o serviço exige."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 e QUEUED', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(pm.response.json().status).to.eql('QUEUED');",
+                  "});",
+                  "pm.collectionVariables.set('videoId2', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "aca6d135-cbce-5c82-8eb5-404c8633e755",
+          "name": "Enviar vídeo 3",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "e2e/amostras/amostra-3s.mp4"
+                }
+              ]
+            },
+            "description": "O corpo é multipart (campo `file`) e o Postman envia o Content-Length, que o serviço exige."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 e QUEUED', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(pm.response.json().status).to.eql('QUEUED');",
+                  "});",
+                  "pm.collectionVariables.set('videoId3', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "48fa17bb-7a4d-516e-bed2-59a733f421ca",
+          "name": "Aguardar vídeo 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoId1}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Consulta o vídeo até o estado final (repete a cada 2 segundos)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const finais = ['COMPLETED', 'FAILED'];",
+                  "const maximo = 120;",
+                  "const chave = 'tentativas_' + pm.info.requestId;",
+                  "const video = pm.response.json();",
+                  "const tentativa = Number(pm.collectionVariables.get(chave) || 0) + 1;",
+                  "if (!finais.includes(video.status) && tentativa < maximo) {",
+                  "  pm.collectionVariables.set(chave, tentativa);",
+                  "  setTimeout(() => {}, 2000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  return;",
+                  "}",
+                  "pm.collectionVariables.unset(chave);",
+                  "pm.test('estado final COMPLETED', () => pm.expect(video.status).to.eql('COMPLETED'));",
+                  "pm.test('3 quadros', () => pm.expect(video.frameCount).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a19f89c6-f57e-5594-bb69-01d88a81269a",
+          "name": "Aguardar vídeo 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoId2}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Consulta o vídeo até o estado final (repete a cada 2 segundos)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const finais = ['COMPLETED', 'FAILED'];",
+                  "const maximo = 120;",
+                  "const chave = 'tentativas_' + pm.info.requestId;",
+                  "const video = pm.response.json();",
+                  "const tentativa = Number(pm.collectionVariables.get(chave) || 0) + 1;",
+                  "if (!finais.includes(video.status) && tentativa < maximo) {",
+                  "  pm.collectionVariables.set(chave, tentativa);",
+                  "  setTimeout(() => {}, 2000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  return;",
+                  "}",
+                  "pm.collectionVariables.unset(chave);",
+                  "pm.test('estado final COMPLETED', () => pm.expect(video.status).to.eql('COMPLETED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "63664a0f-601d-5dbf-9814-4a4d8256aabd",
+          "name": "Aguardar vídeo 3",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoId3}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Consulta o vídeo até o estado final (repete a cada 2 segundos)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const finais = ['COMPLETED', 'FAILED'];",
+                  "const maximo = 120;",
+                  "const chave = 'tentativas_' + pm.info.requestId;",
+                  "const video = pm.response.json();",
+                  "const tentativa = Number(pm.collectionVariables.get(chave) || 0) + 1;",
+                  "if (!finais.includes(video.status) && tentativa < maximo) {",
+                  "  pm.collectionVariables.set(chave, tentativa);",
+                  "  setTimeout(() => {}, 2000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  return;",
+                  "}",
+                  "pm.collectionVariables.unset(chave);",
+                  "pm.test('estado final COMPLETED', () => pm.expect(video.status).to.eql('COMPLETED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "cbac4430-83eb-5c3a-9b94-7e9e96dae57c",
+          "name": "Baixar o zip do vídeo 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoId1}}/download",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, zip anexado e 3 PNG', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/zip');",
+                  "  pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment');",
+                  "  const nomes = new Set((pm.response.text().match(/frame_\\d{4}\\.png/g) || []));",
+                  "  pm.expect(nomes.size).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Vídeo inválido e aviso por e-mail",
+      "description": "falso.mp4 tem extensão de vídeo e conteúdo de texto: termina em FAILED com motivo e um e-mail.",
+      "item": [
+        {
+          "id": "5b3b4213-c4c5-5c27-999a-b822877bbd10",
+          "name": "Enviar falso.mp4",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/amostras/falso.mp4"
+                }
+              ]
+            },
+            "description": "O corpo é multipart (campo `file`) e o Postman envia o Content-Length, que o serviço exige."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 e QUEUED', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(pm.response.json().status).to.eql('QUEUED');",
+                  "});",
+                  "pm.collectionVariables.set('videoIdFalso', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "5386914e-6212-58dc-ae72-4bf1bbd26c92",
+          "name": "Aguardar falso.mp4",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoIdFalso}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Consulta o vídeo até o estado final (repete a cada 2 segundos)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const finais = ['FAILED', 'COMPLETED'];",
+                  "const maximo = 120;",
+                  "const chave = 'tentativas_' + pm.info.requestId;",
+                  "const video = pm.response.json();",
+                  "const tentativa = Number(pm.collectionVariables.get(chave) || 0) + 1;",
+                  "if (!finais.includes(video.status) && tentativa < maximo) {",
+                  "  pm.collectionVariables.set(chave, tentativa);",
+                  "  setTimeout(() => {}, 2000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  return;",
+                  "}",
+                  "pm.collectionVariables.unset(chave);",
+                  "pm.test('estado final FAILED', () => pm.expect(video.status).to.eql('FAILED'));",
+                  "pm.test('com motivo legível', () => pm.expect(video.errorMessage).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fdcef4ec-2a48-53ef-8d6a-37d74e42ccb9",
+          "name": "Baixar vídeo que falhou",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoIdFalso}}/download",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 VIDEO_NOT_READY', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('VIDEO_NOT_READY');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e2227e43-340a-513e-8eec-761fe692daaa",
+          "name": "Aguardar o e-mail no Mailpit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query=to:{{emailA}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "O Mailpit é o servidor SMTP do cluster; a busca é só pelo destinatário desta execução."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const chave = 'tentativas_' + pm.info.requestId;",
+                  "const total = pm.response.json().messages_count;",
+                  "const tentativa = Number(pm.collectionVariables.get(chave) || 0) + 1;",
+                  "if (total < 1 && tentativa < 30) {",
+                  "  pm.collectionVariables.set(chave, tentativa);",
+                  "  setTimeout(() => {}, 2000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  return;",
+                  "}",
+                  "pm.collectionVariables.unset(chave);",
+                  "pm.test('um e-mail com o nome do arquivo no assunto', () => {",
+                  "  pm.expect(total).to.eql(1);",
+                  "  pm.expect(pm.response.json().messages[0].Subject).to.include('falso.mp4');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "f8bee041-a632-597b-ae5e-51924860a9c4",
+          "name": "Conferir que não houve segundo e-mail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query=to:{{emailA}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Um segundo e-mail, se existisse, já teria chegado.",
+                  "setTimeout(() => {}, 5000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('continua exatamente um e-mail', () => pm.expect(pm.response.json().messages_count).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Listagem e isolamento entre usuários",
+      "description": "Cada usuário só vê e baixa os próprios vídeos.",
+      "item": [
+        {
+          "id": "931aaf7e-df05-5b62-99fb-e89641718dd6",
+          "name": "Listar os vídeos de A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('4 vídeos, o mais novo primeiro', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const dados = pm.response.json();",
+                  "  pm.expect(dados.total).to.eql(4);",
+                  "  pm.expect(dados.items).to.have.length(4);",
+                  "  pm.expect(dados.items[0].originalFilename).to.eql('falso.mp4');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "9d9ffc75-eae9-515d-8958-3e5cb98211c5",
+          "name": "Listar só os concluídos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos?status=COMPLETED&page=0&size=2",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('3 no total, 2 na página', () => {",
+                  "  const dados = pm.response.json();",
+                  "  pm.expect(dados.total).to.eql(3);",
+                  "  pm.expect(dados.items).to.have.length(2);",
+                  "  pm.expect(dados.size).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "600fc224-4257-5561-91e9-edf09d780d78",
+          "name": "A consulta o próprio vídeo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoId1}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 COMPLETED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "788d94c9-ff1c-54f8-b1cf-67184d561f9c",
+          "name": "B lista e não vê nada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('lista vazia', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().items).to.eql([]);",
+                  "  pm.expect(pm.response.json().total).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "0dc38786-f1d3-552e-86d0-99f54e6870ab",
+          "name": "B consulta o vídeo de A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoId1}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 VIDEO_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('VIDEO_NOT_FOUND');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e215f9ab-21f4-562c-a63d-1f5d3c33238b",
+          "name": "B baixa o vídeo de A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/{{videoId1}}/download",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenB}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 VIDEO_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('VIDEO_NOT_FOUND');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a6179100-5c4b-511a-a81c-fc2746d84e07",
+          "name": "Vídeo inexistente",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos/00000000-0000-0000-0000-000000000000",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 VIDEO_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('VIDEO_NOT_FOUND');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Erros do contrato",
+      "description": "Respostas de erro sempre no formato {code, message}.",
+      "item": [
+        {
+          "id": "bf1da5d1-ed1d-5c01-9a58-2e278f78fe76",
+          "name": "Listagem sem token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "9b84e626-3a3c-5420-b1c1-c033a288c29b",
+          "name": "Listagem com token adulterado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdulterado}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// O token de A com o fim da assinatura trocado: a assinatura deixa de conferir.",
+                  "const original = pm.collectionVariables.get('tokenA');",
+                  "pm.collectionVariables.set('tokenAdulterado', original.slice(0, -4) + 'AAAA');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "368fa4f5-d4d5-57cd-934f-6277f73d3c79",
+          "name": "Extensão não aceita",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/videos",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/amostras/documento.txt"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 UNSUPPORTED_FORMAT', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNSUPPORTED_FORMAT');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "c3ff720e-b73b-51cc-af3d-1d7851410ed5",
+          "name": "Actuator não sai pela borda",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/actuator/health",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('NOT_FOUND');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "64a3f39c-1831-5b2d-800b-56db3ad87c32",
+          "name": "Rota que não existe sob /api",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/videosX",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('NOT_FOUND');",
+                  "  pm.expect(pm.response.json().message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Limpeza",
+      "description": "Apaga do Mailpit só os e-mails desta execução.",
+      "item": [
+        {
+          "id": "19489a54-3321-5ae0-922f-d838d6771b62",
+          "name": "Apagar os e-mails de A",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query=to:{{emailA}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "emailA",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "credA",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tokenA",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailB",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "credB",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tokenB",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tokenAdulterado",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "videoId1",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "videoId2",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "videoId3",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "videoIdFalso",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
