@@ -53,7 +53,7 @@ class DownloadVideoUseCaseTest {
 
 	@Test
 	fun `control and format characters are removed from the name, and non ASCII letters stay`() {
-		assertEquals("aula_frames.zip", nameFor("au\u0000la‮​\u0085.mp4"))
+		assertEquals("aula_frames.zip", nameFor("au\u0000la\u202E\u200B\u0085.mp4"))
 		assertEquals("Programação_frames.zip", nameFor("Programação.mov"))
 	}
 
